@@ -7,11 +7,15 @@ import {
   deleteDomain,
   deleteEmail,
   deleteMailbox,
+  deleteSentEmail,
   deleteTotpShare,
   getAdminStats,
   getAttachmentWithOwner,
+  getDomainByName,
   getEmailDetail,
   getMailbox,
+  getOutboundSettings,
+  getSentEmailDetail,
   getSettings,
   getTotpShare,
   listAdminDomains,
@@ -19,11 +23,15 @@ import {
   listAdminMessages,
   listInbox,
   listPublicDomains,
+  listSentEmails,
   normalizeEmailAddress,
   purgeExpiredEmails,
   saveIncomingEmail,
+  saveSentEmail,
+  serializeOutboundPublicConfig,
   updateDomain,
   updateMailbox,
+  updateOutboundSettings,
   updateSettings,
 } from './db.js';
 import {
@@ -41,8 +49,13 @@ import {
   pollMicrosoftDeviceAuth,
   startMicrosoftDeviceAuth,
 } from './ms-mail.js';
+import {
+  makeSentSnippet,
+  resolveEffectiveProvider,
+  sendOutboundEmail,
+} from './email-sender.js';
 
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -526,9 +539,14 @@ async function handleApi(request, env, url) {
     }
 
     if (pathname === '/api/admin/stats' && method === 'GET') {
-      const stats = await getAdminStats(env.DB);
-      const settings = await getSettings(env.DB);
-      return json({ ok: true, stats, settings });
+      const [stats, settings, outboundRaw] = await Promise.all([
+        getAdminStats(env.DB),
+        getSettings(env.DB),
+        getOutboundSettings(env.DB, env),
+      ]);
+      const availability = resolveEffectiveProvider(outboundRaw, env);
+      const outbound = serializeOutboundPublicConfig(outboundRaw, availability);
+      return json({ ok: true, stats, settings, outbound });
     }
 
     if (pathname === '/api/admin/messages' && method === 'GET') {
@@ -676,6 +694,143 @@ async function handleApi(request, env, url) {
       if (!body) return errorJson('Body JSON tidak valid.', 400);
       const settings = await updateSettings(env.DB, body);
       return json({ ok: true, settings });
+    }
+
+    if (pathname === '/api/admin/outbound-config' && method === 'GET') {
+      const outboundRaw = await getOutboundSettings(env.DB, env);
+      const availability = resolveEffectiveProvider(outboundRaw, env);
+      return json({ ok: true, config: serializeOutboundPublicConfig(outboundRaw, availability) });
+    }
+
+    if (pathname === '/api/admin/outbound-config' && method === 'PATCH') {
+      const body = await readJsonBody(request);
+      if (!body) return errorJson('Body JSON tidak valid.', 400);
+      await updateOutboundSettings(env.DB, body);
+      const outboundRaw = await getOutboundSettings(env.DB, env);
+      const availability = resolveEffectiveProvider(outboundRaw, env);
+      return json({ ok: true, config: serializeOutboundPublicConfig(outboundRaw, availability) });
+    }
+
+    if (pathname === '/api/admin/send' && method === 'POST') {
+      const body = await readJsonBody(request);
+      if (!body) return errorJson('Body JSON tidak valid.', 400);
+
+      const fromNorm = normalizeEmailAddress(body.fromAddress || body.from || '');
+      if (!fromNorm) {
+        return errorJson('Alamat pengirim (From) tidak valid. Gunakan format username@domain.', 400, 'INVALID_FROM');
+      }
+
+      const domainRow = await getDomainByName(env.DB, fromNorm.domain);
+      if (!domainRow || domainRow.status === 'disabled') {
+        return errorJson(
+          `Domain pengirim @${fromNorm.domain} belum terdaftar atau sedang nonaktif di AMC Mail.`,
+          400,
+          'DOMAIN_NOT_ALLOWED'
+        );
+      }
+
+      if (body.registerMailbox === true) {
+        await createMailboxes(env.DB, [fromNorm.address], {
+          defaultDomain: fromNorm.domain,
+          label: 'Didaftarkan otomatis saat kirim email',
+          status: 'active',
+        });
+      }
+
+      const outboundRaw = await getOutboundSettings(env.DB, env);
+      const result = await sendOutboundEmail({
+        env,
+        outboundConfig: outboundRaw,
+        requestPayload: {
+          fromAddress: fromNorm.address,
+          fromName: body.fromName,
+          to: body.to,
+          cc: body.cc,
+          bcc: body.bcc,
+          replyTo: body.replyTo,
+          subject: body.subject,
+          textBody: body.textBody,
+          htmlBody: body.htmlBody,
+          inReplyTo: body.inReplyTo,
+          references: body.references,
+          attachments: body.attachments,
+          provider: body.provider,
+        },
+      });
+
+      if (!result.payload) {
+        return errorJson(result.error || 'Data pengiriman email tidak valid.', result.status || 400, result.code || 'VALIDATION_ERROR');
+      }
+
+      const p = result.payload;
+      const savedRecord = await saveSentEmail(env.DB, {
+        fromAddress: p.fromAddress,
+        fromName: p.fromName,
+        fromDomain: p.fromDomain,
+        to: p.to,
+        cc: p.cc,
+        bcc: p.bcc,
+        replyTo: p.replyTo,
+        subject: p.subject,
+        snippet: makeSentSnippet(p.textBody, p.htmlBody),
+        textBody: p.textBody,
+        htmlBody: p.htmlBody,
+        attachments: p.attachments,
+        provider: result.provider || 'cloudflare',
+        providerMessageId: result.messageId || '',
+        status: result.ok ? 'sent' : 'failed',
+        errorMessage: result.ok ? '' : result.error || 'Gagal mengirim email',
+        inReplyTo: p.inReplyTo || '',
+      });
+
+      if (!result.ok) {
+        return json(
+          {
+            ok: false,
+            error: result.error,
+            code: result.code || 'SEND_FAILED',
+            provider: result.provider,
+            hint: result.hint || null,
+            sent: savedRecord,
+          },
+          result.status || 502
+        );
+      }
+
+      return json(
+        {
+          ok: true,
+          provider: result.provider,
+          messageId: result.messageId || '',
+          sent: savedRecord,
+        },
+        201
+      );
+    }
+
+    if (pathname === '/api/admin/sent' && method === 'GET') {
+      const domain = searchParams.get('domain') || 'all';
+      const status = searchParams.get('status') || 'all';
+      const q = searchParams.get('q') || '';
+      const limit = Number(searchParams.get('limit') || 50);
+      const offset = Number(searchParams.get('offset') || 0);
+      const data = await listSentEmails(env.DB, { domain, status, q, limit, offset });
+      return json({ ok: true, ...data });
+    }
+
+    const adminSentMatch = pathname.match(/^\/api\/admin\/sent\/([^/]+)$/);
+    if (adminSentMatch) {
+      const sentId = decodeURIComponent(adminSentMatch[1]);
+      if (method === 'GET') {
+        const email = await getSentEmailDetail(env.DB, sentId);
+        if (!email) return errorJson('Riwayat email terkirim tidak ditemukan.', 404, 'NOT_FOUND');
+        return json({ ok: true, email });
+      }
+      if (method === 'DELETE') {
+        const deleted = await deleteSentEmail(env.DB, sentId);
+        if (!deleted) return errorJson('Riwayat email terkirim tidak ditemukan.', 404, 'NOT_FOUND');
+        return json({ ok: true, deleted: true });
+      }
     }
   }
 

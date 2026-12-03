@@ -759,11 +759,11 @@ export async function deleteMailbox(db, id, { purgeMessages = false } = {}) {
 }
 
 export async function getAdminStats(db) {
-  await ensureMailboxesTable(db);
+  await Promise.all([ensureMailboxesTable(db), ensureSentEmailsTable(db)]);
   const now = Date.now();
   const last24h = now - 24 * 60 * 60 * 1000;
 
-  const [emailStats, domainStats, mailboxStats] = await Promise.all([
+  const [emailStats, domainStats, mailboxStats, sentStats] = await Promise.all([
     db
       .prepare(
         `SELECT
@@ -795,6 +795,17 @@ export async function getAdminStats(db) {
          FROM mailboxes`
       )
       .first(),
+    db
+      .prepare(
+        `SELECT
+           COUNT(*) AS total_sent,
+           COALESCE(SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END), 0) AS sent_ok,
+           COALESCE(SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END), 0) AS sent_failed,
+           COALESCE(SUM(CASE WHEN sent_at >= ? AND status = 'sent' THEN 1 ELSE 0 END), 0) AS sent_24h
+         FROM sent_emails`
+      )
+      .bind(last24h)
+      .first(),
   ]);
 
   return {
@@ -810,6 +821,10 @@ export async function getAdminStats(db) {
     activeDomains: Number(domainStats?.active_domains || 0),
     pendingDomains: Number(domainStats?.pending_domains || 0),
     disabledDomains: Number(domainStats?.disabled_domains || 0),
+    totalSent: Number(sentStats?.total_sent || 0),
+    sentOk: Number(sentStats?.sent_ok || 0),
+    sentFailed: Number(sentStats?.sent_failed || 0),
+    sent24h: Number(sentStats?.sent_24h || 0),
   };
 }
 
@@ -944,3 +959,332 @@ export async function purgeExpiredEmails(db, olderThanHours = null) {
   }
   return Number(res.meta?.changes || 0);
 }
+
+export async function getDomainByName(db, rawDomain) {
+  const dom = normalizeDomain(rawDomain);
+  if (!dom) return null;
+  const row = await db
+    .prepare('SELECT id, domain, status, is_default, mx_verified, notes FROM domains WHERE domain = ?')
+    .bind(dom)
+    .first();
+  if (!row) return null;
+  return {
+    id: row.id,
+    domain: row.domain,
+    status: row.status,
+    isDefault: Boolean(row.is_default),
+    mxVerified: Boolean(row.mx_verified),
+    notes: row.notes || '',
+  };
+}
+
+const ensuredSentDbs = new WeakSet();
+
+export async function ensureSentEmailsTable(db) {
+  if (ensuredSentDbs.has(db)) return;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS sent_emails (
+         id TEXT PRIMARY KEY,
+         from_address TEXT NOT NULL,
+         from_name TEXT NOT NULL DEFAULT '',
+         from_domain TEXT NOT NULL,
+         to_addresses TEXT NOT NULL,
+         cc_addresses TEXT NOT NULL DEFAULT '[]',
+         bcc_addresses TEXT NOT NULL DEFAULT '[]',
+         reply_to TEXT NOT NULL DEFAULT '',
+         subject TEXT NOT NULL DEFAULT '(Tanpa Subjek)',
+         snippet TEXT NOT NULL DEFAULT '',
+         text_body TEXT NOT NULL DEFAULT '',
+         html_body TEXT NOT NULL DEFAULT '',
+         attachments_json TEXT NOT NULL DEFAULT '[]',
+         provider TEXT NOT NULL DEFAULT 'cloudflare',
+         provider_message_id TEXT NOT NULL DEFAULT '',
+         status TEXT NOT NULL DEFAULT 'sent',
+         error_message TEXT NOT NULL DEFAULT '',
+         in_reply_to TEXT NOT NULL DEFAULT '',
+         sent_at INTEGER NOT NULL
+       )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sent_emails_sent_at ON sent_emails (sent_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sent_emails_from ON sent_emails (from_address, sent_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sent_emails_domain ON sent_emails (from_domain, sent_at DESC)'),
+  ]);
+  ensuredSentDbs.add(db);
+}
+
+function serializeSentRow(r, { includeBodies = false } = {}) {
+  const base = {
+    id: r.id,
+    fromAddress: r.from_address,
+    fromName: r.from_name || '',
+    fromDomain: r.from_domain,
+    to: safeJsonParse(r.to_addresses, []),
+    cc: safeJsonParse(r.cc_addresses, []),
+    bcc: safeJsonParse(r.bcc_addresses, []),
+    replyTo: r.reply_to || '',
+    subject: r.subject || '(Tanpa Subjek)',
+    snippet: r.snippet || '',
+    attachments: safeJsonParse(r.attachments_json, []),
+    provider: r.provider || 'cloudflare',
+    providerMessageId: r.provider_message_id || '',
+    status: r.status || 'sent',
+    errorMessage: r.error_message || '',
+    inReplyTo: r.in_reply_to || '',
+    sentAt: Number(r.sent_at || 0),
+  };
+  if (includeBodies) {
+    base.textBody = r.text_body || '';
+    base.htmlBody = r.html_body || '';
+  }
+  return base;
+}
+
+export async function saveSentEmail(db, record) {
+  await ensureSentEmailsTable(db);
+  const id = record.id || crypto.randomUUID();
+  const sentAt = record.sentAt || Date.now();
+  const attachmentsMeta = (record.attachments || []).map((a) => ({
+    filename: a.filename || a.name || 'lampiran',
+    mimeType: a.mimeType || a.type || 'application/octet-stream',
+    sizeBytes: Number(a.sizeBytes || 0),
+  }));
+
+  await db
+    .prepare(
+      `INSERT INTO sent_emails (
+         id, from_address, from_name, from_domain, to_addresses, cc_addresses, bcc_addresses,
+         reply_to, subject, snippet, text_body, html_body, attachments_json,
+         provider, provider_message_id, status, error_message, in_reply_to, sent_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      id,
+      record.fromAddress,
+      record.fromName || '',
+      record.fromDomain,
+      JSON.stringify(record.to || []),
+      JSON.stringify(record.cc || []),
+      JSON.stringify(record.bcc || []),
+      record.replyTo || '',
+      record.subject || '(Tanpa Subjek)',
+      record.snippet || '',
+      String(record.textBody || '').slice(0, 200000),
+      String(record.htmlBody || '').slice(0, 300000),
+      JSON.stringify(attachmentsMeta),
+      record.provider || 'cloudflare',
+      record.providerMessageId || '',
+      record.status === 'failed' ? 'failed' : 'sent',
+      String(record.errorMessage || '').slice(0, 1000),
+      record.inReplyTo || '',
+      sentAt
+    )
+    .run();
+
+  return {
+    id,
+    fromAddress: record.fromAddress,
+    fromName: record.fromName || '',
+    fromDomain: record.fromDomain,
+    to: record.to || [],
+    cc: record.cc || [],
+    bcc: record.bcc || [],
+    replyTo: record.replyTo || '',
+    subject: record.subject || '(Tanpa Subjek)',
+    snippet: record.snippet || '',
+    attachments: attachmentsMeta,
+    provider: record.provider || 'cloudflare',
+    providerMessageId: record.providerMessageId || '',
+    status: record.status === 'failed' ? 'failed' : 'sent',
+    errorMessage: record.errorMessage || '',
+    inReplyTo: record.inReplyTo || '',
+    sentAt,
+  };
+}
+
+export async function listSentEmails(db, { domain = 'all', status = 'all', q = '', limit = 50, offset = 0 } = {}) {
+  await ensureSentEmailsTable(db);
+  const conditions = ['1 = 1'];
+  const params = [];
+
+  if (domain && domain !== 'all') {
+    conditions.push('from_domain = ?');
+    params.push(normalizeDomain(domain));
+  }
+  if (status === 'sent' || status === 'failed') {
+    conditions.push('status = ?');
+    params.push(status);
+  }
+  if (q && q.trim()) {
+    const like = `%${q.trim()}%`;
+    conditions.push(
+      '(from_address LIKE ? OR from_name LIKE ? OR to_addresses LIKE ? OR subject LIKE ? OR snippet LIKE ?)'
+    );
+    params.push(like, like, like, like, like);
+  }
+
+  const clampedLimit = Math.max(1, Math.min(100, Number(limit) || 50));
+  const clampedOffset = Math.max(0, Number(offset) || 0);
+
+  const countRow = await db
+    .prepare(`SELECT COUNT(*) AS total FROM sent_emails WHERE ${conditions.join(' AND ')}`)
+    .bind(...params)
+    .first();
+
+  const { results } = await db
+    .prepare(
+      `SELECT id, from_address, from_name, from_domain, to_addresses, cc_addresses, bcc_addresses,
+              reply_to, subject, snippet, attachments_json, provider, provider_message_id,
+              status, error_message, in_reply_to, sent_at
+       FROM sent_emails
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY sent_at DESC
+       LIMIT ? OFFSET ?`
+    )
+    .bind(...params, clampedLimit, clampedOffset)
+    .all();
+
+  return {
+    total: Number(countRow?.total || 0),
+    messages: (results || []).map((r) => serializeSentRow(r, { includeBodies: false })),
+  };
+}
+
+export async function getSentEmailDetail(db, id) {
+  await ensureSentEmailsTable(db);
+  const row = await db.prepare('SELECT * FROM sent_emails WHERE id = ?').bind(id).first();
+  if (!row) return null;
+  return serializeSentRow(row, { includeBodies: true });
+}
+
+export async function deleteSentEmail(db, id) {
+  await ensureSentEmailsTable(db);
+  const res = await db.prepare('DELETE FROM sent_emails WHERE id = ?').bind(id).run();
+  return Number(res.meta?.changes || 0) > 0;
+}
+
+function maskSecretPreview(secret) {
+  const s = String(secret || '').trim();
+  if (!s) return '';
+  if (s.length <= 8) return '••••••••';
+  return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+}
+
+export async function getOutboundSettings(db, env = {}) {
+  const { results } = await db
+    .prepare("SELECT key, value FROM settings WHERE key LIKE 'outbound_%'")
+    .all();
+  const map = {};
+  for (const row of results || []) {
+    map[row.key] = row.value;
+  }
+
+  const providerRaw = String(map.outbound_provider || env?.EMAIL_PROVIDER || 'auto').trim().toLowerCase();
+  const provider = ['auto', 'cloudflare', 'brevo', 'resend', 'smtp'].includes(providerRaw) ? providerRaw : 'auto';
+
+  const brevoDbKey = String(map.outbound_brevo_api_key || '').trim();
+  const brevoEnvKey = String(env?.BREVO_API_KEY || '').trim();
+  const resendDbKey = String(map.outbound_resend_api_key || '').trim();
+  const resendEnvKey = String(env?.RESEND_API_KEY || '').trim();
+  const smtpDbHost = String(map.outbound_smtp_host || '').trim();
+  const smtpEnvHost = String(env?.SMTP_HOST || '').trim();
+  const smtpDbPort = String(map.outbound_smtp_port || '').trim();
+  const smtpEnvPort = String(env?.SMTP_PORT || '').trim();
+  const smtpDbUser = String(map.outbound_smtp_user || '').trim();
+  const smtpEnvUser = String(env?.SMTP_USER || '').trim();
+  const smtpDbPass = String(map.outbound_smtp_pass || '');
+  const smtpEnvPass = String(env?.SMTP_PASS || '');
+
+  return {
+    provider,
+    defaultFromName: String(map.outbound_default_from_name || env?.EMAIL_FROM_NAME || 'Al Muthi Creative').trim(),
+    brevoApiKey: brevoDbKey || brevoEnvKey,
+    brevoKeySource: brevoDbKey ? 'settings' : brevoEnvKey ? 'env' : 'none',
+    resendApiKey: resendDbKey || resendEnvKey,
+    resendKeySource: resendDbKey ? 'settings' : resendEnvKey ? 'env' : 'none',
+    smtpHost: smtpDbHost || smtpEnvHost,
+    smtpPort: Math.max(1, Math.min(65535, Number(smtpDbPort || smtpEnvPort || 465) || 465)),
+    smtpUser: smtpDbUser || smtpEnvUser,
+    smtpPass: smtpDbPass || smtpEnvPass,
+    smtpPassSource: smtpDbPass ? 'settings' : smtpEnvPass ? 'env' : 'none',
+    smtpSecure: String(map.outbound_smtp_secure || 'auto').trim().toLowerCase(),
+  };
+}
+
+export function serializeOutboundPublicConfig(config, availability) {
+  return {
+    provider: config.provider,
+    effectiveProvider: availability.provider,
+    defaultFromName: config.defaultFromName,
+    hasCloudflareBinding: availability.hasCloudflareBinding,
+    configuredProviders: availability.configuredProviders,
+    hasBrevoKey: Boolean(config.brevoApiKey),
+    brevoKeyPreview: maskSecretPreview(config.brevoApiKey),
+    brevoKeySource: config.brevoKeySource,
+    hasResendKey: Boolean(config.resendApiKey),
+    resendKeyPreview: maskSecretPreview(config.resendApiKey),
+    resendKeySource: config.resendKeySource,
+    smtpHost: config.smtpHost,
+    smtpPort: config.smtpPort,
+    smtpUser: config.smtpUser,
+    hasSmtpPass: Boolean(config.smtpPass),
+    smtpPassSource: config.smtpPassSource,
+    smtpSecure: config.smtpSecure,
+  };
+}
+
+export async function updateOutboundSettings(db, patch = {}) {
+  const now = Date.now();
+  const stmts = [];
+  const upsert = (key, value) =>
+    db
+      .prepare(
+        'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+      )
+      .bind(key, String(value ?? ''), now);
+
+  if (patch.provider !== undefined) {
+    const p = String(patch.provider || 'auto').trim().toLowerCase();
+    const valid = ['auto', 'cloudflare', 'brevo', 'resend', 'smtp'].includes(p) ? p : 'auto';
+    stmts.push(upsert('outbound_provider', valid));
+  }
+  if (patch.defaultFromName !== undefined) {
+    stmts.push(upsert('outbound_default_from_name', String(patch.defaultFromName || '').trim().slice(0, 120)));
+  }
+  if (patch.clearBrevoKey === true) {
+    stmts.push(upsert('outbound_brevo_api_key', ''));
+  } else if (typeof patch.brevoApiKey === 'string' && patch.brevoApiKey.trim()) {
+    stmts.push(upsert('outbound_brevo_api_key', patch.brevoApiKey.trim().slice(0, 300)));
+  }
+  if (patch.clearResendKey === true) {
+    stmts.push(upsert('outbound_resend_api_key', ''));
+  } else if (typeof patch.resendApiKey === 'string' && patch.resendApiKey.trim()) {
+    stmts.push(upsert('outbound_resend_api_key', patch.resendApiKey.trim().slice(0, 300)));
+  }
+  if (patch.smtpHost !== undefined) {
+    stmts.push(upsert('outbound_smtp_host', String(patch.smtpHost || '').trim().slice(0, 200)));
+  }
+  if (patch.smtpPort !== undefined) {
+    const port = Math.max(1, Math.min(65535, Number(patch.smtpPort) || 465));
+    stmts.push(upsert('outbound_smtp_port', String(port)));
+  }
+  if (patch.smtpUser !== undefined) {
+    stmts.push(upsert('outbound_smtp_user', String(patch.smtpUser || '').trim().slice(0, 200)));
+  }
+  if (patch.clearSmtpPass === true) {
+    stmts.push(upsert('outbound_smtp_pass', ''));
+  } else if (typeof patch.smtpPass === 'string' && patch.smtpPass.length > 0) {
+    stmts.push(upsert('outbound_smtp_pass', patch.smtpPass.slice(0, 300)));
+  }
+  if (patch.smtpSecure !== undefined) {
+    const sec = ['auto', 'tls', 'starttls'].includes(String(patch.smtpSecure || '').toLowerCase())
+      ? String(patch.smtpSecure).toLowerCase()
+      : 'auto';
+    stmts.push(upsert('outbound_smtp_secure', sec));
+  }
+
+  if (stmts.length > 0) {
+    await db.batch(stmts);
+  }
+}
+

@@ -784,7 +784,7 @@ a:hover {
 /* Order-style 3-card Stat Grid */
 .desktop-stat-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 
@@ -2629,7 +2629,7 @@ button.badge-otp {
 /* Tablet breakpoint (821px - 1180px) */
 @media (max-width: 1180px) {
   .desktop-stat-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .address-builder {
     grid-template-columns: minmax(0, 1.15fr) auto minmax(160px, 210px) auto;
@@ -2660,7 +2660,7 @@ button.badge-otp {
     display: none;
   }
   .desktop-stat-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
   .desktop-stat-card {
@@ -6083,3 +6083,437 @@ button.badge-otp .amc-copy-check-icon {
 @media (prefers-reduced-motion: reduce) {
   .amc-confirm-icon, .amc-confirm-backdrop.is-open .amc-trash-lid { animation: none; }
 }
+
+/* ==========================================================================
+   11. Outbound Email Composer, Sent History & Provider Settings
+   ========================================================================== */
+.sidebar-quick-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.mobile-nav-grid.is-five-col {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.compose-provider-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.compose-reply-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1.5px solid var(--border-strong);
+  font-size: 0.84rem;
+  color: var(--text-secondary);
+}
+
+.compose-reply-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.compose-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.compose-sender-block {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.compose-sender-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.compose-seg-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  gap: 3px;
+}
+
+.compose-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 6px 12px;
+  border-radius: 9px;
+  transition: background var(--transition), color var(--transition), transform 140ms ease;
+}
+
+.compose-seg-toggle.is-sm .compose-seg-btn {
+  padding: 4px 10px;
+  font-size: 0.75rem;
+}
+
+.compose-seg-btn.is-active {
+  background: var(--brand-gradient);
+  color: var(--text-on-brand);
+  box-shadow: 0 4px 12px rgba(56, 189, 248, 0.24);
+}
+
+.compose-sender-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.compose-custom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(160px, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.compose-custom-grid .at-divider {
+  margin-bottom: 10px;
+}
+
+.compose-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.compose-to-row {
+  display: flex;
+  gap: 12px;
+}
+
+.compose-extra-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-control);
+}
+
+.compose-body-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.compose-body-textarea {
+  min-height: 190px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.compose-html-preview {
+  margin-top: 8px;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border-subtle);
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.compose-preview-head {
+  padding: 8px 12px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--brand);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.compose-attachments-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-control);
+  background: var(--bg-subtle);
+}
+
+.compose-att-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.compose-att-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.compose-att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 100%;
+}
+
+.compose-att-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 210px;
+}
+
+.compose-att-size {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.compose-att-remove {
+  border: 0;
+  background: transparent;
+  color: var(--bounce-hard);
+  font-weight: 800;
+  font-size: 0.9rem;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+
+.compose-att-remove:hover {
+  background: var(--bounce-hard-bg);
+}
+
+.compose-feedback {
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  font-weight: 600;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.compose-feedback.is-success {
+  background: var(--otp-bg);
+  border: 1px solid var(--otp-border);
+  color: var(--otp-text);
+}
+
+.compose-feedback.is-error {
+  background: var(--bounce-hard-bg);
+  border: 1px solid var(--bounce-hard-border);
+  color: var(--bounce-hard-text);
+}
+
+.compose-submit-row {
+  padding-top: 2px;
+}
+
+.admin-filter-row.is-sent-filters {
+  grid-template-columns: minmax(170px, 230px) minmax(150px, 190px) minmax(0, 1fr);
+}
+
+.sent-addr-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 185px;
+}
+
+.sent-from-line {
+  font-weight: 700;
+  font-size: 0.82rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.sent-to-line {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.sent-subj-line {
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+}
+
+.sent-snippet-line {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 340px;
+}
+
+.sent-err-hint {
+  font-size: 0.74rem;
+  color: var(--bounce-hard-text);
+  margin-top: 4px;
+  max-width: 340px;
+}
+
+/* Outbound Provider Settings Card */
+.outbound-config-card {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.outbound-top-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 14px;
+}
+
+.outbound-provider-panel {
+  padding: 15px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.outbound-info-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.outbound-info-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.outbound-info-box p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.outbound-secret-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.outbound-key-status {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.outbound-key-status.is-set {
+  color: var(--otp-text);
+}
+
+.outbound-smtp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Sent Email Detail Modal */
+.modal-panel.is-sent-detail {
+  max-width: 720px;
+  width: min(720px, 100%);
+}
+
+.sent-detail-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 14px;
+}
+
+.sent-detail-error {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bounce-hard-bg);
+  border: 1px solid var(--bounce-hard-border);
+  color: var(--bounce-hard-text);
+  font-size: 0.83rem;
+  margin-bottom: 14px;
+}
+
+.sent-detail-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .compose-custom-grid {
+    grid-template-columns: 1fr;
+  }
+  .compose-custom-grid .at-divider {
+    display: none;
+  }
+  .compose-sender-grid,
+  .compose-extra-grid,
+  .outbound-top-grid,
+  .outbound-smtp-grid,
+  .admin-filter-row.is-sent-filters,
+  .sent-detail-meta {
+    grid-template-columns: 1fr;
+  }
+  .outbound-smtp-grid .form-field[style*="span 2"] {
+    grid-column: span 1 !important;
+  }
+}
+

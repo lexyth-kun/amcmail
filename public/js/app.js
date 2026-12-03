@@ -17,17 +17,21 @@ const ADMIN_VIEW_META = {
     title: 'Buat & Kelola Alamat Email',
     subtitle: 'Buat alamat email baru pada domain Al Muthi Creative, bagikan link kotak masuk baca-saja, atau kelola status aksesnya.',
   },
+  compose: {
+    title: 'Kirim Email & Riwayat Terkirim',
+    subtitle: 'Kirim email keluar langsung dari alamat terdaftar atau domain aktif Al Muthi Creative ke tujuan mana pun.',
+  },
   catchall: {
     title: 'Semua Pesan (Catch-All)',
     subtitle: 'Baca langsung seluruh email masuk dan kode OTP dari semua domain AMC dalam satu kotak masuk terpadu.',
   },
   domains: {
     title: 'Kelola Domain AMC',
-    subtitle: 'Tambahkan domain baru, atur status aktif atau pending, dan hubungkan Cloudflare Email Routing Catch-All.',
+    subtitle: 'Tambahkan domain baru, atur status aktif atau pending, dan hubungkan Cloudflare Email Routing & Email Sending.',
   },
   settings: {
-    title: 'Pengaturan & Uji Kirim',
-    subtitle: 'Atur masa retensi email, pendaftaran otomatis domain baru, dan kirim email uji coba.',
+    title: 'Pengaturan & Pengiriman Email',
+    subtitle: 'Konfigurasi provider pengiriman email keluar, masa retensi pesan, dan simulasi uji kotak masuk.',
   },
 };
 
@@ -105,6 +109,13 @@ const state = {
   adminSelectedDetail: null,
   adminReaderTab: 'html',
   adminAllowImages: true,
+  outboundConfig: null,
+  adminSentEmails: [],
+  composeFromMode: 'mailbox',
+  composeBodyMode: 'text',
+  composeAttachments: [],
+  composeReplyContext: null,
+  composeSending: false,
   lastFocusedBeforeModal: null,
 };
 
@@ -120,7 +131,9 @@ const els = {
   btnSidebarCopy: $('btn-sidebar-copy'),
 
   btnSidebarQuickCreate: $('btn-sidebar-quick-create'),
+  btnSidebarQuickCompose: $('btn-sidebar-quick-compose'),
   adminSideMailboxes: $('admin-side-mailboxes'),
+  adminSideSent: $('admin-side-sent'),
   adminSideMessages: $('admin-side-messages'),
   adminSideDomains: $('admin-side-domains'),
 
@@ -154,13 +167,77 @@ const els = {
   kpiActiveMailboxes: $('kpi-active-mailboxes'),
   kpiTotalEmails: $('kpi-total-emails'),
   kpiEmails24h: $('kpi-emails-24h'),
+  kpiTotalSent: $('kpi-total-sent'),
+  kpiSent24h: $('kpi-sent-24h'),
   kpiActiveDomains: $('kpi-active-domains'),
   kpiPendingDomains: $('kpi-pending-domains'),
 
   adminViewMailboxes: $('admin-view-mailboxes'),
+  adminViewCompose: $('admin-view-compose'),
   adminViewCatchall: $('admin-view-catchall'),
   adminViewDomains: $('admin-view-domains'),
   adminViewSettings: $('admin-view-settings'),
+
+  composeProviderPill: $('compose-provider-pill'),
+  composeReplyBanner: $('compose-reply-banner'),
+  composeReplyInfo: $('compose-reply-info'),
+  btnComposeCancelReply: $('btn-compose-cancel-reply'),
+  adminComposeForm: $('admin-compose-form'),
+  composeFromMailboxWrap: $('compose-from-mailbox-wrap'),
+  composeFromCustomWrap: $('compose-from-custom-wrap'),
+  selectComposeFromMailbox: $('select-compose-from-mailbox'),
+  inputComposeFromName: $('input-compose-from-name'),
+  inputComposeFromUser: $('input-compose-from-user'),
+  selectComposeFromDomain: $('select-compose-from-domain'),
+  inputComposeFromNameCustom: $('input-compose-from-name-custom'),
+  checkComposeRegisterMb: $('check-compose-register-mb'),
+  inputComposeTo: $('input-compose-to'),
+  btnComposeToggleExtra: $('btn-compose-toggle-extra'),
+  composeExtraFields: $('compose-extra-fields'),
+  inputComposeCc: $('input-compose-cc'),
+  inputComposeBcc: $('input-compose-bcc'),
+  inputComposeReplyto: $('input-compose-replyto'),
+  inputComposeSubject: $('input-compose-subject'),
+  inputComposeBody: $('input-compose-body'),
+  btnComposePreviewHtml: $('btn-compose-preview-html'),
+  composeHtmlPreviewWrap: $('compose-html-preview-wrap'),
+  composeHtmlPreviewFrame: $('compose-html-preview-frame'),
+  inputComposeFiles: $('input-compose-files'),
+  btnComposeAddFile: $('btn-compose-add-file'),
+  composeAttHint: $('compose-att-hint'),
+  composeAttachmentsList: $('compose-attachments-list'),
+  composeFeedback: $('compose-feedback'),
+  btnComposeSubmit: $('btn-compose-submit'),
+  btnComposeSubmitLabel: $('btn-compose-submit-label'),
+  btnComposeReset: $('btn-compose-reset'),
+  btnAdminRefreshSent: $('btn-admin-refresh-sent'),
+  adminSentFilterDomain: $('admin-sent-filter-domain'),
+  adminSentFilterStatus: $('admin-sent-filter-status'),
+  adminSentFilterSearch: $('admin-sent-filter-search'),
+  adminSentTbody: $('admin-sent-tbody'),
+
+  adminOutboundForm: $('admin-outbound-form'),
+  outboundStatusBadge: $('outbound-status-badge'),
+  selectOutboundProvider: $('select-outbound-provider'),
+  inputOutboundFromName: $('input-outbound-from-name'),
+  outboundPanelCloudflare: $('outbound-panel-cloudflare'),
+  outboundPanelBrevo: $('outbound-panel-brevo'),
+  outboundPanelResend: $('outbound-panel-resend'),
+  outboundPanelSmtp: $('outbound-panel-smtp'),
+  outboundCfBindingBadge: $('outbound-cf-binding-badge'),
+  inputOutboundBrevoKey: $('input-outbound-brevo-key'),
+  outboundBrevoStatus: $('outbound-brevo-status'),
+  btnClearBrevoKey: $('btn-clear-brevo-key'),
+  inputOutboundResendKey: $('input-outbound-resend-key'),
+  outboundResendStatus: $('outbound-resend-status'),
+  btnClearResendKey: $('btn-clear-resend-key'),
+  inputOutboundSmtpHost: $('input-outbound-smtp-host'),
+  inputOutboundSmtpPort: $('input-outbound-smtp-port'),
+  selectOutboundSmtpSecure: $('select-outbound-smtp-secure'),
+  inputOutboundSmtpUser: $('input-outbound-smtp-user'),
+  inputOutboundSmtpPass: $('input-outbound-smtp-pass'),
+  outboundSmtpStatus: $('outbound-smtp-status'),
+  btnClearSmtpPass: $('btn-clear-smtp-pass'),
 
   adminQuickMailboxForm: $('admin-quick-mailbox-form'),
   inputQuickUsername: $('input-quick-username'),
@@ -295,6 +372,12 @@ const els = {
   adminLoginForm: $('admin-login-form'),
   inputAdminPin: $('input-admin-pin'),
   adminLoginError: $('admin-login-error'),
+
+  sentDetailModal: $('sent-detail-modal'),
+  sentDetailTitle: $('sent-detail-title'),
+  sentDetailBody: $('sent-detail-body'),
+  btnCloseSentDetail: $('btn-close-sent-detail'),
+
   toastStack: $('toast-stack'),
 };
 
@@ -927,6 +1010,7 @@ function syncModeShell({ animateNav = false } = {}) {
       els.adminViewSubtitle.textContent = meta.subtitle;
 
       els.adminViewMailboxes.classList.toggle('hidden', state.adminView !== 'mailboxes');
+      els.adminViewCompose.classList.toggle('hidden', state.adminView !== 'compose');
       els.adminViewCatchall.classList.toggle('hidden', state.adminView !== 'catchall');
       els.adminViewDomains.classList.toggle('hidden', state.adminView !== 'domains');
       els.adminViewSettings.classList.toggle('hidden', state.adminView !== 'settings');
@@ -959,6 +1043,10 @@ function switchAdminView(view, { focusQuickInput = false } = {}) {
   if (view === 'mailboxes') {
     loadAdminMailboxes();
     if (focusQuickInput) setTimeout(() => els.inputQuickUsername.focus(), 40);
+  } else if (view === 'compose') {
+    loadAdminSentEmails();
+    renderComposeFromMailboxes();
+    syncOutboundUiBadges();
   } else if (view === 'catchall') {
     loadAdminStatsAndMessages();
   } else if (view === 'domains') {
@@ -1608,6 +1696,14 @@ function buildMessageDetailMarkup(detail, { activeTab, allowExternalImages, mode
         <h2 class="reader-subject">${escapeHtml(detail.subject || '(Tanpa Subjek)')}</h2>
         <div class="reader-actions">
           ${
+            canDelete
+              ? `<button type="button" class="btn btn-sm btn-primary" data-reply-email="${escapeHtml(detail.id)}" data-reply-mode="${mode}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" style="width:14px;height:14px;"><polyline points="9 17 4 12 9 7"></polyline><path d="M20 18v-2a4 4 0 0 0-4-4H4"></path></svg>
+                  <span>Balas</span>
+                </button>`
+              : ''
+          }
+          ${
             isUnregisteredCatchall
               ? `<button type="button" class="btn btn-sm btn-soft" data-admin-register-addr="${escapeHtml(detail.recipient)}">Daftarkan Email</button>`
               : ''
@@ -1764,6 +1860,7 @@ async function loadAdminAll() {
     loadAdminDomains(),
     loadAdminMailboxes(),
     loadAdminStatsAndMessages(),
+    loadAdminSentEmails({ silent: true }),
   ]);
   const activeAddr = getActiveAddress();
   if (activeAddr && !els.inputAdminSimTo.value) {
@@ -1792,10 +1889,13 @@ async function loadAdminStatsAndMessages({ silent = false } = {}) {
     els.kpiActiveMailboxes.textContent = String(st.activeMailboxes || 0);
     els.kpiTotalEmails.textContent = String(st.totalEmails || 0);
     els.kpiEmails24h.textContent = String(st.emails24h || 0);
+    if (els.kpiTotalSent) els.kpiTotalSent.textContent = String(st.sentOk ?? st.totalSent ?? 0);
+    if (els.kpiSent24h) els.kpiSent24h.textContent = String(st.sent24h || 0);
     els.kpiActiveDomains.textContent = String(st.activeDomains || 0);
     els.kpiPendingDomains.textContent = String(st.pendingDomains || 0);
 
     els.adminSideMailboxes.textContent = String(st.totalMailboxes || 0);
+    if (els.adminSideSent) els.adminSideSent.textContent = String(st.totalSent || 0);
     els.adminSideMessages.textContent = String(st.totalEmails || 0);
     els.adminSideDomains.textContent = String(st.activeDomains || 0);
 
@@ -1804,6 +1904,10 @@ async function loadAdminStatsAndMessages({ silent = false } = {}) {
       syncCustomDropdown(els.selectRetentionHours);
       els.checkAutoRegister.checked = Boolean(statsRes.settings.autoRegisterDomains);
       els.inputBlockedUsers.value = statsRes.settings.blockedUsernamesRaw || '';
+    }
+
+    if (statsRes.outbound) {
+      applyOutboundConfig(statsRes.outbound);
     }
 
     state.adminMessages = msgRes.messages || [];
@@ -2921,6 +3025,7 @@ function renderAdminSimRecipients() {
 
 function renderAdminMailboxesTable() {
   renderAdminSimRecipients();
+  renderComposeFromMailboxes();
   if (state.adminMailboxes.length === 0) {
     els.adminMailboxesTbody.innerHTML =
       '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Belum ada alamat email terdaftar. Buat alamat email baru di formulir atas.</td></tr>';
@@ -2950,6 +3055,11 @@ function renderAdminMailboxesTable() {
           <td style="text-align:right;white-space:nowrap;">
             <div class="table-actions">
               <button type="button" class="btn btn-sm btn-primary" data-mailbox-open="${escapeHtml(mb.address)}">Buka Inbox</button>
+              ${
+                mb.status === 'active'
+                  ? `<button type="button" class="btn btn-sm btn-soft" data-mailbox-compose="${escapeHtml(mb.address)}">Kirim</button>`
+                  : ''
+              }
               <button type="button" class="btn btn-sm btn-copy-anim" data-mailbox-copy-addr="${escapeHtml(mb.address)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>Salin</span></button>
               <button type="button" class="btn btn-sm btn-soft btn-copy-anim" data-mailbox-copy-link="${escapeHtml(mb.address)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>Salin Link</span></button>
               <button type="button" class="btn btn-sm btn-danger-outline" data-mailbox-delete="${mb.id}" data-mailbox-addr="${escapeHtml(mb.address)}">${TRASH_SVG}<span>Hapus</span></button>
@@ -2978,8 +3088,10 @@ async function loadAdminDomains() {
 function syncAdminDomainDropdowns() {
   const prevMonitor = els.adminFilterDomain.value;
   const prevMbFilter = els.adminMailboxFilterDomain.value;
+  const prevSentFilter = els.adminSentFilterDomain?.value || 'all';
   const prevQuick = els.selectQuickDomain.value;
   const prevBulk = els.selectNewMailboxDomain.value;
+  const prevComposeDom = els.selectComposeFromDomain?.value || '';
 
   const optsHtml =
     '<option value="all">Semua Domain</option>' +
@@ -2987,12 +3099,16 @@ function syncAdminDomainDropdowns() {
 
   els.adminFilterDomain.innerHTML = optsHtml;
   els.adminMailboxFilterDomain.innerHTML = optsHtml;
+  if (els.adminSentFilterDomain) els.adminSentFilterDomain.innerHTML = optsHtml;
 
   if (prevMonitor && els.adminFilterDomain.querySelector(`option[value="${CSS.escape(prevMonitor)}"]`)) {
     els.adminFilterDomain.value = prevMonitor;
   }
   if (prevMbFilter && els.adminMailboxFilterDomain.querySelector(`option[value="${CSS.escape(prevMbFilter)}"]`)) {
     els.adminMailboxFilterDomain.value = prevMbFilter;
+  }
+  if (els.adminSentFilterDomain && prevSentFilter && els.adminSentFilterDomain.querySelector(`option[value="${CSS.escape(prevSentFilter)}"]`)) {
+    els.adminSentFilterDomain.value = prevSentFilter;
   }
 
   const usableDomains = state.adminDomains.filter((d) => d.status !== 'disabled');
@@ -3002,6 +3118,7 @@ function syncAdminDomainDropdowns() {
 
   els.selectQuickDomain.innerHTML = creatorOpts;
   els.selectNewMailboxDomain.innerHTML = creatorOpts;
+  if (els.selectComposeFromDomain) els.selectComposeFromDomain.innerHTML = creatorOpts;
 
   if (prevQuick && usableDomains.some((d) => d.domain === prevQuick)) {
     els.selectQuickDomain.value = prevQuick;
@@ -3009,11 +3126,16 @@ function syncAdminDomainDropdowns() {
   if (prevBulk && usableDomains.some((d) => d.domain === prevBulk)) {
     els.selectNewMailboxDomain.value = prevBulk;
   }
+  if (els.selectComposeFromDomain && prevComposeDom && usableDomains.some((d) => d.domain === prevComposeDom)) {
+    els.selectComposeFromDomain.value = prevComposeDom;
+  }
 
   syncCustomDropdown(els.adminFilterDomain);
   syncCustomDropdown(els.adminMailboxFilterDomain);
+  if (els.adminSentFilterDomain) syncCustomDropdown(els.adminSentFilterDomain);
   syncCustomDropdown(els.selectQuickDomain);
   syncCustomDropdown(els.selectNewMailboxDomain);
+  if (els.selectComposeFromDomain) syncCustomDropdown(els.selectComposeFromDomain);
 }
 
 function renderAdminDomainsTable() {
@@ -3062,6 +3184,576 @@ function renderAdminDomainsTable() {
     .join('');
 
   syncCustomDropdowns(els.adminDomainsTbody);
+}
+
+/* =========================================================
+ * ADMIN OUTBOUND EMAIL SENDING, PROVIDER CONFIG & SENT HISTORY
+ * ========================================================= */
+const PROVIDER_LABELS = {
+  cloudflare: 'Cloudflare Email Service',
+  brevo: 'Brevo API',
+  resend: 'Resend API',
+  smtp: 'SMTP Kustom',
+  none: 'Belum Dikonfigurasi',
+};
+
+function formatProviderLabel(code) {
+  return PROVIDER_LABELS[String(code || '').toLowerCase()] || String(code || 'Outbound');
+}
+
+function syncOutboundUiBadges() {
+  const cfg = state.outboundConfig;
+  if (!cfg) return;
+  const eff = cfg.effectiveProvider || 'none';
+  const ready = eff !== 'none';
+  const label = ready ? `Aktif: ${formatProviderLabel(eff)}` : 'Provider belum diatur';
+
+  if (els.composeProviderPill) {
+    els.composeProviderPill.textContent = label;
+    els.composeProviderPill.className = `badge ${ready ? 'badge-otp' : 'badge-neutral'}`;
+  }
+  if (els.outboundStatusBadge) {
+    els.outboundStatusBadge.textContent = label;
+    els.outboundStatusBadge.className = `badge ${ready ? 'badge-otp' : 'badge-neutral'}`;
+  }
+  if (els.outboundCfBindingBadge) {
+    els.outboundCfBindingBadge.textContent = cfg.hasCloudflareBinding ? 'Binding EMAIL Aktif' : 'Binding Tidak Terdeteksi';
+    els.outboundCfBindingBadge.className = `badge ${cfg.hasCloudflareBinding ? 'badge-otp' : 'badge-neutral'}`;
+  }
+}
+
+function syncOutboundProviderPanels() {
+  const selected = els.selectOutboundProvider?.value || 'auto';
+  const showAll = selected === 'auto';
+  if (els.outboundPanelCloudflare) {
+    els.outboundPanelCloudflare.classList.toggle('hidden', !showAll && selected !== 'cloudflare');
+  }
+  if (els.outboundPanelBrevo) {
+    els.outboundPanelBrevo.classList.toggle('hidden', !showAll && selected !== 'brevo');
+  }
+  if (els.outboundPanelResend) {
+    els.outboundPanelResend.classList.toggle('hidden', !showAll && selected !== 'resend');
+  }
+  if (els.outboundPanelSmtp) {
+    els.outboundPanelSmtp.classList.toggle('hidden', !showAll && selected !== 'smtp');
+  }
+}
+
+function applyOutboundConfig(cfg) {
+  if (!cfg) return;
+  state.outboundConfig = cfg;
+
+  if (els.selectOutboundProvider) {
+    els.selectOutboundProvider.value = cfg.provider || 'auto';
+    syncCustomDropdown(els.selectOutboundProvider);
+  }
+  if (els.inputOutboundFromName) {
+    els.inputOutboundFromName.value = cfg.defaultFromName || '';
+  }
+  if (els.inputComposeFromName && !els.inputComposeFromName.value) {
+    els.inputComposeFromName.value = cfg.defaultFromName || '';
+  }
+  if (els.inputComposeFromNameCustom && !els.inputComposeFromNameCustom.value) {
+    els.inputComposeFromNameCustom.value = cfg.defaultFromName || '';
+  }
+
+  if (els.outboundBrevoStatus) {
+    if (cfg.hasBrevoKey) {
+      const src = cfg.brevoKeySource === 'env' ? 'Worker Secret' : 'Tersimpan';
+      els.outboundBrevoStatus.textContent = `${src}: ${cfg.brevoKeyPreview || '••••••••'}`;
+      els.outboundBrevoStatus.classList.add('is-set');
+    } else {
+      els.outboundBrevoStatus.textContent = 'Belum diisi';
+      els.outboundBrevoStatus.classList.remove('is-set');
+    }
+  }
+  if (els.btnClearBrevoKey) {
+    els.btnClearBrevoKey.classList.toggle('hidden', cfg.brevoKeySource !== 'settings');
+  }
+
+  if (els.outboundResendStatus) {
+    if (cfg.hasResendKey) {
+      const src = cfg.resendKeySource === 'env' ? 'Worker Secret' : 'Tersimpan';
+      els.outboundResendStatus.textContent = `${src}: ${cfg.resendKeyPreview || '••••••••'}`;
+      els.outboundResendStatus.classList.add('is-set');
+    } else {
+      els.outboundResendStatus.textContent = 'Belum diisi';
+      els.outboundResendStatus.classList.remove('is-set');
+    }
+  }
+  if (els.btnClearResendKey) {
+    els.btnClearResendKey.classList.toggle('hidden', cfg.resendKeySource !== 'settings');
+  }
+
+  if (els.inputOutboundSmtpHost) els.inputOutboundSmtpHost.value = cfg.smtpHost || '';
+  if (els.inputOutboundSmtpPort) els.inputOutboundSmtpPort.value = String(cfg.smtpPort || 465);
+  if (els.inputOutboundSmtpUser) els.inputOutboundSmtpUser.value = cfg.smtpUser || '';
+  if (els.selectOutboundSmtpSecure) {
+    els.selectOutboundSmtpSecure.value = cfg.smtpSecure || 'auto';
+    syncCustomDropdown(els.selectOutboundSmtpSecure);
+  }
+  if (els.outboundSmtpStatus) {
+    if (cfg.hasSmtpPass) {
+      els.outboundSmtpStatus.textContent = cfg.smtpPassSource === 'env' ? 'Tersimpan (Worker Secret)' : 'Password tersimpan';
+      els.outboundSmtpStatus.classList.add('is-set');
+    } else {
+      els.outboundSmtpStatus.textContent = 'Belum diisi';
+      els.outboundSmtpStatus.classList.remove('is-set');
+    }
+  }
+  if (els.btnClearSmtpPass) {
+    els.btnClearSmtpPass.classList.toggle('hidden', cfg.smtpPassSource !== 'settings');
+  }
+
+  syncOutboundUiBadges();
+  syncOutboundProviderPanels();
+}
+
+function renderComposeFromMailboxes() {
+  const sel = els.selectComposeFromMailbox;
+  if (!sel) return;
+  const prev = sel.value;
+  const active = state.adminMailboxes.filter((m) => m.status === 'active');
+  if (active.length === 0) {
+    sel.innerHTML = '<option value="">Belum ada email aktif — gunakan Username @ Domain</option>';
+    sel.disabled = true;
+    if (state.composeFromMode === 'mailbox') {
+      setComposeFromMode('custom');
+    }
+  } else {
+    sel.innerHTML = active
+      .map((m) => `<option value="${escapeHtml(m.address)}">${escapeHtml(m.address)}</option>`)
+      .join('');
+    sel.disabled = false;
+    if (prev && active.some((m) => m.address === prev)) {
+      sel.value = prev;
+    }
+  }
+  syncCustomDropdown(sel);
+}
+
+function setComposeFromMode(mode) {
+  const next = mode === 'custom' ? 'custom' : 'mailbox';
+  state.composeFromMode = next;
+  document.querySelectorAll('[data-compose-from-mode]').forEach((btn) => {
+    const active = btn.dataset.composeFromMode === next;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if (els.composeFromMailboxWrap) els.composeFromMailboxWrap.classList.toggle('hidden', next !== 'mailbox');
+  if (els.composeFromCustomWrap) els.composeFromCustomWrap.classList.toggle('hidden', next !== 'custom');
+}
+
+function setComposeBodyMode(mode) {
+  const next = mode === 'html' ? 'html' : 'text';
+  state.composeBodyMode = next;
+  document.querySelectorAll('[data-compose-body-mode]').forEach((btn) => {
+    const active = btn.dataset.composeBodyMode === next;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-selected', String(active));
+  });
+  if (els.btnComposePreviewHtml) {
+    els.btnComposePreviewHtml.classList.toggle('hidden', next !== 'html');
+  }
+  if (els.inputComposeBody) {
+    els.inputComposeBody.placeholder =
+      next === 'html'
+        ? '<h1>Halo!</h1>\n<p>Tulis kode HTML email Anda di sini...</p>'
+        : 'Tulis isi pesan email Anda di sini...';
+  }
+  if (next !== 'html' && els.composeHtmlPreviewWrap) {
+    els.composeHtmlPreviewWrap.classList.add('hidden');
+  }
+}
+
+function updateComposeHtmlPreview() {
+  if (!els.composeHtmlPreviewFrame || !els.inputComposeBody) return;
+  const { srcdoc } = sanitizeEmailHtml(els.inputComposeBody.value || '<p>(Kosong)</p>', {
+    allowExternalImages: true,
+  });
+  els.composeHtmlPreviewFrame.setAttribute('srcdoc', srcdoc);
+}
+
+function renderComposeAttachments() {
+  const list = state.composeAttachments || [];
+  if (!els.composeAttachmentsList) return;
+  if (list.length === 0) {
+    els.composeAttachmentsList.classList.add('hidden');
+    els.composeAttachmentsList.innerHTML = '';
+    if (els.composeAttHint) els.composeAttHint.textContent = 'Opsional · Maksimal 10 file, total 5 MB';
+    return;
+  }
+
+  const totalBytes = list.reduce((sum, item) => sum + Number(item.sizeBytes || 0), 0);
+  if (els.composeAttHint) {
+    els.composeAttHint.textContent = `${list.length} file dipilih (${formatBytes(totalBytes)} / 5 MB)`;
+  }
+  els.composeAttachmentsList.classList.remove('hidden');
+  els.composeAttachmentsList.innerHTML = list
+    .map(
+      (att, idx) => `
+      <span class="compose-att-chip">
+        <span class="compose-att-name" title="${escapeHtml(att.filename)}">${escapeHtml(att.filename)}</span>
+        <span class="compose-att-size">${escapeHtml(formatBytes(att.sizeBytes))}</span>
+        <button type="button" class="compose-att-remove" data-remove-att-idx="${idx}" aria-label="Hapus lampiran ${escapeHtml(att.filename)}">&times;</button>
+      </span>`
+    )
+    .join('');
+}
+
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      const idx = res.indexOf(';base64,');
+      resolve(idx >= 0 ? res.slice(idx + 8) : res);
+    };
+    reader.onerror = () => reject(new Error(`Gagal membaca file ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleComposeFileSelection(fileList) {
+  const files = Array.from(fileList || []);
+  if (!files.length) return;
+
+  let currentTotal = state.composeAttachments.reduce((s, a) => s + Number(a.sizeBytes || 0), 0);
+  for (const file of files) {
+    if (state.composeAttachments.length >= 10) {
+      showToast('Maksimal 10 file lampiran per email.', 'error');
+      break;
+    }
+    if (currentTotal + file.size > 5 * 1024 * 1024) {
+      showToast(`File "${file.name}" melebihi total batas lampiran 5 MB.`, 'error');
+      continue;
+    }
+    try {
+      const contentBase64 = await readFileAsBase64(file);
+      state.composeAttachments.push({
+        filename: file.name || 'lampiran',
+        mimeType: file.type || 'application/octet-stream',
+        sizeBytes: file.size,
+        contentBase64,
+      });
+      currentTotal += file.size;
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+  if (els.inputComposeFiles) els.inputComposeFiles.value = '';
+  renderComposeAttachments();
+}
+
+function showComposeFeedback(variant, message, { showSettingsBtn = false } = {}) {
+  if (!els.composeFeedback) return;
+  if (!message) {
+    els.composeFeedback.classList.add('hidden');
+    els.composeFeedback.innerHTML = '';
+    return;
+  }
+  els.composeFeedback.className = `compose-feedback ${variant === 'success' ? 'is-success' : 'is-error'}`;
+  els.composeFeedback.innerHTML = `
+    <span style="flex:1;min-width:200px;">${escapeHtml(message)}</span>
+    ${showSettingsBtn ? '<button type="button" class="btn btn-sm btn-soft" data-admin-view="settings">Buka Pengaturan Kirim</button>' : ''}
+  `;
+  els.composeFeedback.classList.remove('hidden');
+}
+
+function clearComposeReplyContext() {
+  state.composeReplyContext = null;
+  if (els.composeReplyBanner) els.composeReplyBanner.classList.add('hidden');
+}
+
+function resetComposeForm({ keepSender = true } = {}) {
+  if (!keepSender) {
+    if (els.inputComposeFromUser) els.inputComposeFromUser.value = '';
+  }
+  if (els.inputComposeTo) els.inputComposeTo.value = '';
+  if (els.inputComposeCc) els.inputComposeCc.value = '';
+  if (els.inputComposeBcc) els.inputComposeBcc.value = '';
+  if (els.inputComposeReplyto) els.inputComposeReplyto.value = '';
+  if (els.inputComposeSubject) els.inputComposeSubject.value = '';
+  if (els.inputComposeBody) els.inputComposeBody.value = '';
+  if (els.checkComposeRegisterMb) els.checkComposeRegisterMb.checked = false;
+  state.composeAttachments = [];
+  renderComposeAttachments();
+  clearComposeReplyContext();
+  setComposeBodyMode('text');
+  showComposeFeedback('', '');
+  if (els.composeExtraFields) els.composeExtraFields.classList.add('hidden');
+  if (els.btnComposeToggleExtra) els.btnComposeToggleExtra.setAttribute('aria-expanded', 'false');
+}
+
+function openComposeWithPrefill(opts = {}) {
+  if (!state.adminAuthenticated) return;
+  resetComposeForm({ keepSender: true });
+
+  const fromAddr = String(opts.fromAddress || '').trim().toLowerCase();
+  if (fromAddr && fromAddr.includes('@')) {
+    const activeMatch = state.adminMailboxes.some((m) => m.address === fromAddr && m.status === 'active');
+    if (activeMatch && els.selectComposeFromMailbox) {
+      setComposeFromMode('mailbox');
+      els.selectComposeFromMailbox.value = fromAddr;
+      syncCustomDropdown(els.selectComposeFromMailbox);
+    } else {
+      const [u, d] = fromAddr.split('@');
+      setComposeFromMode('custom');
+      if (els.inputComposeFromUser) els.inputComposeFromUser.value = u || '';
+      if (els.selectComposeFromDomain && d && els.selectComposeFromDomain.querySelector(`option[value="${CSS.escape(d)}"]`)) {
+        els.selectComposeFromDomain.value = d;
+        syncCustomDropdown(els.selectComposeFromDomain);
+      }
+    }
+  }
+
+  if (opts.fromName !== undefined) {
+    if (els.inputComposeFromName) els.inputComposeFromName.value = opts.fromName;
+    if (els.inputComposeFromNameCustom) els.inputComposeFromNameCustom.value = opts.fromName;
+  }
+  if (opts.to && els.inputComposeTo) els.inputComposeTo.value = Array.isArray(opts.to) ? opts.to.join(', ') : opts.to;
+  if (opts.cc || opts.bcc || opts.replyTo) {
+    if (els.composeExtraFields) els.composeExtraFields.classList.remove('hidden');
+    if (els.btnComposeToggleExtra) els.btnComposeToggleExtra.setAttribute('aria-expanded', 'true');
+    if (opts.cc && els.inputComposeCc) els.inputComposeCc.value = Array.isArray(opts.cc) ? opts.cc.join(', ') : opts.cc;
+    if (opts.bcc && els.inputComposeBcc) els.inputComposeBcc.value = Array.isArray(opts.bcc) ? opts.bcc.join(', ') : opts.bcc;
+    if (opts.replyTo && els.inputComposeReplyto) els.inputComposeReplyto.value = opts.replyTo;
+  }
+  if (opts.subject && els.inputComposeSubject) els.inputComposeSubject.value = opts.subject;
+  if (opts.bodyMode === 'html') {
+    setComposeBodyMode('html');
+    if (els.inputComposeBody) els.inputComposeBody.value = opts.htmlBody || opts.textBody || '';
+  } else {
+    setComposeBodyMode('text');
+    if (els.inputComposeBody) els.inputComposeBody.value = opts.textBody || '';
+  }
+
+  if (opts.replyContext) {
+    state.composeReplyContext = opts.replyContext;
+    if (els.composeReplyBanner && els.composeReplyInfo) {
+      els.composeReplyInfo.textContent = `Membalas ke ${opts.to} · Subjek: ${opts.subject}`;
+      els.composeReplyBanner.classList.remove('hidden');
+    }
+  }
+
+  switchAdminView('compose');
+  setTimeout(() => {
+    if (opts.to && opts.subject && els.inputComposeBody) {
+      els.inputComposeBody.focus();
+      els.inputComposeBody.setSelectionRange(0, 0);
+    } else if (els.inputComposeTo) {
+      els.inputComposeTo.focus();
+    }
+  }, 60);
+}
+
+function openReplyToIncomingEmail(detail) {
+  if (!detail) return;
+  const senderAddr = (detail.fromAddress || detail.sender || '').trim();
+  const replyToHeader = (detail.headers || []).find((h) => String(h.key || '').toLowerCase() === 'reply-to')?.value || '';
+  const msgIdHeader = (detail.headers || []).find((h) => String(h.key || '').toLowerCase() === 'message-id')?.value || '';
+  const refsHeader = (detail.headers || []).find((h) => String(h.key || '').toLowerCase() === 'references')?.value || '';
+
+  const targetAddr = (replyToHeader.match(/<([^<>]+)>/)?.[1] || replyToHeader || senderAddr).trim();
+  const rawSubj = String(detail.subject || '(Tanpa Subjek)').trim();
+  const replySubject = /^re:/i.test(rawSubj) ? rawSubj : `Re: ${rawSubj}`;
+  const quoted = String(detail.textBody || detail.snippet || '')
+    .trim()
+    .split('\n')
+    .slice(0, 12)
+    .map((line) => `> ${line}`)
+    .join('\n');
+
+  const bodyPrefill = `\n\n--- Pada ${formatFullDateTime(detail.receivedAt)}, ${senderAddr || 'Pengirim'} menulis: ---\n${quoted}`;
+
+  openComposeWithPrefill({
+    fromAddress: detail.recipient,
+    to: targetAddr,
+    subject: replySubject,
+    bodyMode: 'text',
+    textBody: bodyPrefill,
+    replyContext: {
+      inReplyTo: msgIdHeader.trim(),
+      references: [refsHeader.trim(), msgIdHeader.trim()].filter(Boolean).join(' '),
+      originalFrom: senderAddr,
+      originalSubject: rawSubj,
+    },
+  });
+}
+
+async function loadAdminSentEmails({ silent = false } = {}) {
+  try {
+    const params = new URLSearchParams({
+      domain: els.adminSentFilterDomain?.value || 'all',
+      status: els.adminSentFilterStatus?.value || 'all',
+      limit: '60',
+    });
+    if (els.adminSentFilterSearch?.value.trim()) {
+      params.set('q', els.adminSentFilterSearch.value.trim());
+    }
+    const res = await apiFetch(`/api/admin/sent?${params.toString()}`, { admin: true });
+    state.adminSentEmails = res.messages || [];
+    renderAdminSentTable();
+  } catch (err) {
+    if (err.status === 401) handleAdminSessionExpired();
+    else if (!silent) showToast(`Gagal memuat riwayat terkirim: ${err.message}`, 'error');
+  }
+}
+
+function renderAdminSentTable() {
+  if (!els.adminSentTbody) return;
+  if (state.adminSentEmails.length === 0) {
+    els.adminSentTbody.innerHTML =
+      '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Belum ada riwayat email keluar. Tulis pesan pada formulir di atas untuk mengirim email pertama.</td></tr>';
+    return;
+  }
+
+  els.adminSentTbody.innerHTML = state.adminSentEmails
+    .map((item) => {
+      const toDisplay = (item.to || []).join(', ');
+      const statusBadge =
+        item.status === 'sent'
+          ? '<span class="badge badge-otp">Terkirim</span>'
+          : '<span class="badge badge-hard">Gagal</span>';
+      const provBadge = `<span class="badge badge-neutral">${escapeHtml(formatProviderLabel(item.provider))}</span>`;
+      const attBadge =
+        item.attachments && item.attachments.length > 0
+          ? `<span class="badge badge-neutral">${item.attachments.length} lampiran</span>`
+          : '';
+      return `
+        <tr>
+          <td>
+            <div class="sent-addr-stack">
+              <span class="sent-from-line mono">Dari: ${escapeHtml(item.fromAddress)}</span>
+              <span class="sent-to-line mono">Ke: ${escapeHtml(toDisplay || '-')}</span>
+            </div>
+          </td>
+          <td>
+            <div class="sent-subj-line">${escapeHtml(item.subject || '(Tanpa Subjek)')}</div>
+            <div class="sent-snippet-line">${escapeHtml(item.snippet || '')}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;">
+              ${provBadge}
+              ${attBadge}
+            </div>
+            ${item.status === 'failed' && item.errorMessage ? `<div class="sent-err-hint">${escapeHtml(item.errorMessage)}</div>` : ''}
+          </td>
+          <td>${statusBadge}</td>
+          <td style="white-space:nowrap;font-size:0.78rem;color:var(--text-muted);">
+            ${escapeHtml(formatRelativeTime(item.sentAt))}
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <div class="table-actions">
+              <button type="button" class="btn btn-sm btn-primary" data-sent-view="${escapeHtml(item.id)}">Lihat</button>
+              <button type="button" class="btn btn-sm btn-soft" data-sent-reuse="${escapeHtml(item.id)}">Kirim Ulang</button>
+              <button type="button" class="btn btn-sm btn-danger-outline" data-sent-delete="${escapeHtml(item.id)}">${TRASH_SVG}<span>Hapus</span></button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+}
+
+async function openSentDetailModal(sentId) {
+  if (!els.sentDetailModal || !els.sentDetailBody) return;
+  state.lastFocusedBeforeModal = document.activeElement;
+  els.sentDetailModal.classList.remove('hidden');
+  els.sentDetailBody.innerHTML = '<div class="state-panel"><h3>Memuat detail email...</h3></div>';
+
+  try {
+    const res = await apiFetch(`/api/admin/sent/${encodeURIComponent(sentId)}`, { admin: true });
+    const item = res.email;
+    if (els.sentDetailTitle) els.sentDetailTitle.textContent = item.subject || 'Detail Email Terkirim';
+
+    const statusBadge =
+      item.status === 'sent'
+        ? '<span class="badge badge-otp">Terkirim</span>'
+        : '<span class="badge badge-hard">Gagal</span>';
+
+    const attList =
+      item.attachments && item.attachments.length > 0
+        ? `<div class="attachments-strip" style="margin-top:12px;">
+             <div class="attachments-title">Lampiran (${item.attachments.length})</div>
+             <div class="attachments-list">
+               ${item.attachments
+                 .map(
+                   (a) =>
+                     `<span class="attachment-pill"><span>${escapeHtml(a.filename)}</span><span class="attachment-size">${escapeHtml(formatBytes(a.sizeBytes))}</span></span>`
+                 )
+                 .join('')}
+             </div>
+           </div>`
+        : '';
+
+    let bodyMarkup = '';
+    if (item.htmlBody) {
+      const { srcdoc } = sanitizeEmailHtml(item.htmlBody, { allowExternalImages: true });
+      bodyMarkup = `<iframe class="html-frame" style="min-height:240px;height:300px;" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Isi email terkirim" srcdoc="${escapeHtml(srcdoc)}"></iframe>`;
+    } else {
+      bodyMarkup = `<pre class="plain-pre">${escapeHtml(item.textBody || '(Kosong)')}</pre>`;
+    }
+
+    els.sentDetailBody.innerHTML = `
+      <div class="sent-detail-meta">
+        <div class="meta-item">
+          <span class="meta-label">Dari</span>
+          <span class="meta-value mono">${escapeHtml(item.fromName ? `${item.fromName} <${item.fromAddress}>` : item.fromAddress)}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Status &amp; Provider</span>
+          <span class="meta-value" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${statusBadge}
+            <span class="badge badge-brand">${escapeHtml(formatProviderLabel(item.provider))}</span>
+          </span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Kepada (To)</span>
+          <span class="meta-value mono">${escapeHtml((item.to || []).join(', ') || '-')}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Waktu Kirim</span>
+          <span class="meta-value">${escapeHtml(formatFullDateTime(item.sentAt))}</span>
+        </div>
+        ${
+          item.cc && item.cc.length
+            ? `<div class="meta-item"><span class="meta-label">CC</span><span class="meta-value mono">${escapeHtml(item.cc.join(', '))}</span></div>`
+            : ''
+        }
+        ${
+          item.bcc && item.bcc.length
+            ? `<div class="meta-item"><span class="meta-label">BCC</span><span class="meta-value mono">${escapeHtml(item.bcc.join(', '))}</span></div>`
+            : ''
+        }
+        ${
+          item.replyTo
+            ? `<div class="meta-item"><span class="meta-label">Reply-To</span><span class="meta-value mono">${escapeHtml(item.replyTo)}</span></div>`
+            : ''
+        }
+        ${
+          item.providerMessageId
+            ? `<div class="meta-item"><span class="meta-label">Message ID</span><span class="meta-value mono" style="font-size:0.76rem;overflow-wrap:anywhere;">${escapeHtml(item.providerMessageId)}</span></div>`
+            : ''
+        }
+      </div>
+      ${item.status === 'failed' && item.errorMessage ? `<div class="sent-detail-error"><strong>Alasan Gagal:</strong> ${escapeHtml(item.errorMessage)}</div>` : ''}
+      ${bodyMarkup}
+      ${attList}
+      <div class="sent-detail-actions">
+        <button type="button" class="btn btn-soft btn-sm" data-modal-sent-reuse="${escapeHtml(item.id)}">Muat ke Formulir Kirim</button>
+        <button type="button" class="btn btn-sm btn-danger-outline" data-modal-sent-delete="${escapeHtml(item.id)}">${TRASH_SVG}<span>Hapus Riwayat</span></button>
+      </div>
+    `;
+  } catch (err) {
+    els.sentDetailBody.innerHTML = `<div class="state-panel"><h3 class="state-error-title">Gagal Memuat Detail</h3><p>${escapeHtml(err.message)}</p></div>`;
+  }
+}
+
+function closeSentDetailModal() {
+  if (!els.sentDetailModal) return;
+  els.sentDetailModal.classList.add('hidden');
+  if (state.lastFocusedBeforeModal && typeof state.lastFocusedBeforeModal.focus === 'function') {
+    state.lastFocusedBeforeModal.focus();
+  }
 }
 
 async function refreshPublicDomains() {
@@ -3202,6 +3894,18 @@ function bindEvents() {
     });
   }
 
+  if (els.checkComposeRegisterMb) {
+    els.checkComposeRegisterMb.addEventListener('change', () => {
+      const miniSwitch = els.checkComposeRegisterMb.parentElement?.querySelector('.blob-mini-switch');
+      if (miniSwitch) {
+        triggerClassAnim(miniSwitch, 'is-rolling', 620);
+        if (els.checkComposeRegisterMb.checked) {
+          spawnSkySparkles(miniSwitch, 4, 'sky');
+        }
+      }
+    });
+  }
+
   window.addEventListener('resize', () => {
     syncPublicNavBlob({ animate: false });
   });
@@ -3209,6 +3913,13 @@ function bindEvents() {
   els.btnSidebarQuickCreate.addEventListener('click', () => {
     switchAdminView('mailboxes', { focusQuickInput: true });
   });
+
+  if (els.btnSidebarQuickCompose) {
+    els.btnSidebarQuickCompose.addEventListener('click', () => {
+      switchAdminView('compose');
+      setTimeout(() => els.inputComposeTo?.focus(), 40);
+    });
+  }
 
   document.addEventListener('click', (e) => {
     const publicNav = e.target.closest('[data-public-nav]');
@@ -3414,6 +4125,16 @@ function bindEvents() {
           ? state.adminSelectedDetail?.rawSource || ''
           : state.selectedDetail?.rawSource || '';
       copyText(src, 'Raw EML disalin ke clipboard', copyRawBtn);
+      return;
+    }
+
+    const replyBtn = e.target.closest('[data-reply-email]');
+    if (replyBtn && state.adminAuthenticated) {
+      const mode = replyBtn.dataset.replyMode;
+      const detail = mode === 'admin' ? state.adminSelectedDetail : state.selectedDetail;
+      if (detail) {
+        openReplyToIncomingEmail(detail);
+      }
       return;
     }
 
@@ -3860,6 +4581,12 @@ function bindEvents() {
       return;
     }
 
+    const composeBtn = e.target.closest('[data-mailbox-compose]');
+    if (composeBtn) {
+      openComposeWithPrefill({ fromAddress: composeBtn.dataset.mailboxCompose });
+      return;
+    }
+
     const copyAddrBtn = e.target.closest('[data-mailbox-copy-addr]');
     if (copyAddrBtn) {
       copyText(copyAddrBtn.dataset.mailboxCopyAddr, `Disalin: ${copyAddrBtn.dataset.mailboxCopyAddr}`, copyAddrBtn);
@@ -4073,6 +4800,391 @@ function bindEvents() {
       showToast(`Gagal mengirim uji coba: ${err.message}`, 'error');
     }
   });
+
+  // Outbound Email Composer Events
+  document.querySelectorAll('[data-compose-from-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setComposeFromMode(btn.dataset.composeFromMode);
+    });
+  });
+
+  document.querySelectorAll('[data-compose-body-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setComposeBodyMode(btn.dataset.composeBodyMode);
+    });
+  });
+
+  if (els.inputComposeFromName && els.inputComposeFromNameCustom) {
+    els.inputComposeFromName.addEventListener('input', () => {
+      els.inputComposeFromNameCustom.value = els.inputComposeFromName.value;
+    });
+    els.inputComposeFromNameCustom.addEventListener('input', () => {
+      els.inputComposeFromName.value = els.inputComposeFromNameCustom.value;
+    });
+  }
+
+  if (els.btnComposeToggleExtra && els.composeExtraFields) {
+    els.btnComposeToggleExtra.addEventListener('click', () => {
+      const hiddenNow = els.composeExtraFields.classList.toggle('hidden');
+      els.btnComposeToggleExtra.setAttribute('aria-expanded', String(!hiddenNow));
+    });
+  }
+
+  if (els.btnComposeCancelReply) {
+    els.btnComposeCancelReply.addEventListener('click', clearComposeReplyContext);
+  }
+
+  if (els.btnComposePreviewHtml && els.composeHtmlPreviewWrap) {
+    els.btnComposePreviewHtml.addEventListener('click', () => {
+      const hiddenNow = els.composeHtmlPreviewWrap.classList.toggle('hidden');
+      if (!hiddenNow) {
+        updateComposeHtmlPreview();
+      }
+    });
+  }
+
+  if (els.inputComposeBody) {
+    els.inputComposeBody.addEventListener('input', () => {
+      if (state.composeBodyMode === 'html' && els.composeHtmlPreviewWrap && !els.composeHtmlPreviewWrap.classList.contains('hidden')) {
+        updateComposeHtmlPreview();
+      }
+    });
+  }
+
+  if (els.btnComposeAddFile && els.inputComposeFiles) {
+    els.btnComposeAddFile.addEventListener('click', () => els.inputComposeFiles.click());
+    els.inputComposeFiles.addEventListener('change', (e) => {
+      handleComposeFileSelection(e.target.files);
+    });
+  }
+
+  if (els.composeAttachmentsList) {
+    els.composeAttachmentsList.addEventListener('click', (e) => {
+      const rmBtn = e.target.closest('[data-remove-att-idx]');
+      if (!rmBtn) return;
+      const idx = Number(rmBtn.dataset.removeAttIdx);
+      if (Number.isInteger(idx) && idx >= 0 && idx < state.composeAttachments.length) {
+        state.composeAttachments.splice(idx, 1);
+        renderComposeAttachments();
+      }
+    });
+  }
+
+  if (els.btnComposeReset) {
+    els.btnComposeReset.addEventListener('click', () => {
+      resetComposeForm({ keepSender: true });
+      showToast('Formulir kirim dibersihkan.');
+    });
+  }
+
+  if (els.adminComposeForm) {
+    els.adminComposeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (state.composeSending) return;
+      showComposeFeedback('', '');
+
+      let fromAddress = '';
+      let fromName = '';
+      let registerMailbox = false;
+
+      if (state.composeFromMode === 'mailbox') {
+        fromAddress = String(els.selectComposeFromMailbox?.value || '').trim().toLowerCase();
+        fromName = String(els.inputComposeFromName?.value || '').trim();
+        if (!fromAddress) {
+          showComposeFeedback('error', 'Pilih alamat email terdaftar atau beralih ke mode "Username @ Domain".');
+          return;
+        }
+      } else {
+        const rawUser = String(els.inputComposeFromUser?.value || '').trim().toLowerCase();
+        const dom = String(els.selectComposeFromDomain?.value || '').trim().toLowerCase();
+        fromName = String(els.inputComposeFromNameCustom?.value || '').trim();
+        registerMailbox = Boolean(els.checkComposeRegisterMb?.checked);
+        if (!rawUser) {
+          showComposeFeedback('error', 'Masukkan username pengirim terlebih dahulu.');
+          els.inputComposeFromUser?.focus();
+          return;
+        }
+        fromAddress = rawUser.includes('@') ? rawUser : `${rawUser}@${dom}`;
+      }
+
+      const to = String(els.inputComposeTo?.value || '').trim();
+      const cc = String(els.inputComposeCc?.value || '').trim();
+      const bcc = String(els.inputComposeBcc?.value || '').trim();
+      const replyTo = String(els.inputComposeReplyto?.value || '').trim();
+      const subject = String(els.inputComposeSubject?.value || '').trim();
+      const bodyRaw = String(els.inputComposeBody?.value || '');
+
+      if (!to) {
+        showComposeFeedback('error', 'Masukkan minimal satu alamat tujuan (Kepada).');
+        els.inputComposeTo?.focus();
+        return;
+      }
+      if (!subject) {
+        showComposeFeedback('error', 'Subjek email wajib diisi.');
+        els.inputComposeSubject?.focus();
+        return;
+      }
+      if (!bodyRaw.trim()) {
+        showComposeFeedback('error', 'Isi pesan email tidak boleh kosong.');
+        els.inputComposeBody?.focus();
+        return;
+      }
+
+      const payload = {
+        fromAddress,
+        fromName,
+        to,
+        cc,
+        bcc,
+        replyTo,
+        subject,
+        registerMailbox,
+        textBody: state.composeBodyMode === 'text' ? bodyRaw : '',
+        htmlBody: state.composeBodyMode === 'html' ? bodyRaw : '',
+        inReplyTo: state.composeReplyContext?.inReplyTo || '',
+        references: state.composeReplyContext?.references || '',
+        attachments: state.composeAttachments,
+      };
+
+      state.composeSending = true;
+      if (els.btnComposeSubmit) els.btnComposeSubmit.disabled = true;
+      if (els.btnComposeSubmitLabel) els.btnComposeSubmitLabel.textContent = 'Mengirim...';
+
+      try {
+        const res = await apiFetch('/api/admin/send', {
+          method: 'POST',
+          admin: true,
+          body: JSON.stringify(payload),
+        });
+        if (els.btnComposeSubmit) spawnSkySparkles(els.btnComposeSubmit, 6, 'mint');
+        const provLabel = formatProviderLabel(res.provider);
+        const msgIdNote = res.messageId ? ` · ID: ${res.messageId}` : '';
+        showToast(`Email berhasil dikirim via ${provLabel}!`, 'success');
+        resetComposeForm({ keepSender: true });
+        showComposeFeedback('success', `Email dari ${fromAddress} ke ${to} berhasil dikirim melalui ${provLabel}${msgIdNote}.`);
+        await Promise.all([
+          loadAdminSentEmails({ silent: true }),
+          loadAdminStatsAndMessages({ silent: true }),
+          registerMailbox ? loadAdminMailboxes() : Promise.resolve(),
+        ]);
+      } catch (err) {
+        const needsConfig =
+          err.code === 'E_RECIPIENT_PLAN_RESTRICTED' ||
+          err.code === 'E_SENDER_DOMAIN_NOT_AVAILABLE' ||
+          err.code === 'E_SENDER_DOMAIN_NOT_CONFIGURED' ||
+          err.code === 'NO_PROVIDER_CONFIGURED' ||
+          err.code === 'BREVO_KEY_MISSING' ||
+          err.code === 'RESEND_KEY_MISSING' ||
+          err.code === 'SMTP_CONFIG_INCOMPLETE';
+        showComposeFeedback('error', err.message || 'Gagal mengirim email.', { showSettingsBtn: needsConfig });
+        showToast(`Gagal mengirim email: ${err.message}`, 'error');
+        await Promise.all([
+          loadAdminSentEmails({ silent: true }),
+          loadAdminStatsAndMessages({ silent: true }),
+        ]);
+      } finally {
+        state.composeSending = false;
+        if (els.btnComposeSubmit) els.btnComposeSubmit.disabled = false;
+        if (els.btnComposeSubmitLabel) els.btnComposeSubmitLabel.textContent = 'Kirim Email Sekarang';
+      }
+    });
+  }
+
+  // Sent Emails History Filters & Actions
+  if (els.adminSentFilterDomain) {
+    els.adminSentFilterDomain.addEventListener('change', () => loadAdminSentEmails());
+  }
+  if (els.adminSentFilterStatus) {
+    els.adminSentFilterStatus.addEventListener('change', () => loadAdminSentEmails());
+  }
+  let sentSearchTimer = null;
+  if (els.adminSentFilterSearch) {
+    els.adminSentFilterSearch.addEventListener('input', () => {
+      clearTimeout(sentSearchTimer);
+      sentSearchTimer = setTimeout(() => loadAdminSentEmails(), 240);
+    });
+  }
+  if (els.btnAdminRefreshSent) {
+    els.btnAdminRefreshSent.addEventListener('click', () => {
+      runRefreshWithAnim(els.btnAdminRefreshSent, () => loadAdminSentEmails());
+    });
+  }
+
+  const reuseSentEmail = async (sentId) => {
+    try {
+      const res = await apiFetch(`/api/admin/sent/${encodeURIComponent(sentId)}`, { admin: true });
+      const item = res.email;
+      closeSentDetailModal();
+      openComposeWithPrefill({
+        fromAddress: item.fromAddress,
+        fromName: item.fromName || '',
+        to: item.to || [],
+        cc: item.cc || [],
+        bcc: item.bcc || [],
+        replyTo: item.replyTo || '',
+        subject: item.subject || '',
+        bodyMode: item.htmlBody && !item.textBody ? 'html' : 'text',
+        textBody: item.textBody || '',
+        htmlBody: item.htmlBody || '',
+      });
+      showToast('Data email dimuat ke formulir kirim.');
+    } catch (err) {
+      showToast(`Gagal memuat ulang email: ${err.message}`, 'error');
+    }
+  };
+
+  const deleteSentHistoryItem = async (sentId, rowEl = null) => {
+    if (!(await amcConfirm({ title: 'Hapus riwayat terkirim?', message: 'Catatan email keluar ini akan dihapus permanen dari riwayat.' }))) return;
+    try {
+      await apiFetch(`/api/admin/sent/${encodeURIComponent(sentId)}`, { method: 'DELETE', admin: true });
+      if (rowEl) await animateRemove(rowEl);
+      closeSentDetailModal();
+      await Promise.all([loadAdminSentEmails({ silent: true }), loadAdminStatsAndMessages({ silent: true })]);
+      showToast('Riwayat email terkirim dihapus.');
+    } catch (err) {
+      showToast(`Gagal menghapus riwayat: ${err.message}`, 'error');
+    }
+  };
+
+  if (els.adminSentTbody) {
+    els.adminSentTbody.addEventListener('click', async (e) => {
+      const viewBtn = e.target.closest('[data-sent-view]');
+      if (viewBtn) {
+        openSentDetailModal(viewBtn.dataset.sentView);
+        return;
+      }
+      const reuseBtn = e.target.closest('[data-sent-reuse]');
+      if (reuseBtn) {
+        await reuseSentEmail(reuseBtn.dataset.sentReuse);
+        return;
+      }
+      const delBtn = e.target.closest('[data-sent-delete]');
+      if (delBtn) {
+        await deleteSentHistoryItem(delBtn.dataset.sentDelete, delBtn.closest('tr'));
+      }
+    });
+  }
+
+  if (els.btnCloseSentDetail) {
+    els.btnCloseSentDetail.addEventListener('click', closeSentDetailModal);
+  }
+  if (els.sentDetailModal) {
+    els.sentDetailModal.addEventListener('click', (e) => {
+      if (e.target === els.sentDetailModal) closeSentDetailModal();
+    });
+  }
+  if (els.sentDetailBody) {
+    els.sentDetailBody.addEventListener('click', async (e) => {
+      const reuseBtn = e.target.closest('[data-modal-sent-reuse]');
+      if (reuseBtn) {
+        await reuseSentEmail(reuseBtn.dataset.modalSentReuse);
+        return;
+      }
+      const delBtn = e.target.closest('[data-modal-sent-delete]');
+      if (delBtn) {
+        await deleteSentHistoryItem(delBtn.dataset.modalSentDelete);
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.sentDetailModal && !els.sentDetailModal.classList.contains('hidden')) {
+      closeSentDetailModal();
+    }
+  });
+
+  // Outbound Provider Settings Events
+  if (els.selectOutboundProvider) {
+    els.selectOutboundProvider.addEventListener('change', syncOutboundProviderPanels);
+  }
+
+  if (els.adminOutboundForm) {
+    els.adminOutboundForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const body = {
+          provider: els.selectOutboundProvider?.value || 'auto',
+          defaultFromName: els.inputOutboundFromName?.value.trim() || '',
+          smtpHost: els.inputOutboundSmtpHost?.value.trim() || '',
+          smtpPort: Number(els.inputOutboundSmtpPort?.value || 465),
+          smtpSecure: els.selectOutboundSmtpSecure?.value || 'auto',
+          smtpUser: els.inputOutboundSmtpUser?.value.trim() || '',
+        };
+        const brevoVal = els.inputOutboundBrevoKey?.value.trim() || '';
+        const resendVal = els.inputOutboundResendKey?.value.trim() || '';
+        const smtpPassVal = els.inputOutboundSmtpPass?.value || '';
+        if (brevoVal) body.brevoApiKey = brevoVal;
+        if (resendVal) body.resendApiKey = resendVal;
+        if (smtpPassVal) body.smtpPass = smtpPassVal;
+
+        const res = await apiFetch('/api/admin/outbound-config', {
+          method: 'PATCH',
+          admin: true,
+          body: JSON.stringify(body),
+        });
+        if (els.inputOutboundBrevoKey) els.inputOutboundBrevoKey.value = '';
+        if (els.inputOutboundResendKey) els.inputOutboundResendKey.value = '';
+        if (els.inputOutboundSmtpPass) els.inputOutboundSmtpPass.value = '';
+        applyOutboundConfig(res.config);
+        const saveBtn = $('btn-save-outbound-config');
+        if (saveBtn) spawnSkySparkles(saveBtn, 5, 'sky');
+        showToast('Konfigurasi pengiriman email berhasil disimpan.', 'success');
+      } catch (err) {
+        showToast(`Gagal menyimpan konfigurasi kirim: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  if (els.btnClearBrevoKey) {
+    els.btnClearBrevoKey.addEventListener('click', async () => {
+      if (!(await amcConfirm({ title: 'Hapus Brevo API Key?', message: 'Brevo API Key tersimpan akan dihapus dari pengaturan.' }))) return;
+      try {
+        const res = await apiFetch('/api/admin/outbound-config', {
+          method: 'PATCH',
+          admin: true,
+          body: JSON.stringify({ clearBrevoKey: true }),
+        });
+        applyOutboundConfig(res.config);
+        showToast('Brevo API Key dihapus.');
+      } catch (err) {
+        showToast(`Gagal menghapus key: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  if (els.btnClearResendKey) {
+    els.btnClearResendKey.addEventListener('click', async () => {
+      if (!(await amcConfirm({ title: 'Hapus Resend API Key?', message: 'Resend API Key tersimpan akan dihapus dari pengaturan.' }))) return;
+      try {
+        const res = await apiFetch('/api/admin/outbound-config', {
+          method: 'PATCH',
+          admin: true,
+          body: JSON.stringify({ clearResendKey: true }),
+        });
+        applyOutboundConfig(res.config);
+        showToast('Resend API Key dihapus.');
+      } catch (err) {
+        showToast(`Gagal menghapus key: ${err.message}`, 'error');
+      }
+    });
+  }
+
+  if (els.btnClearSmtpPass) {
+    els.btnClearSmtpPass.addEventListener('click', async () => {
+      if (!(await amcConfirm({ title: 'Hapus Password SMTP?', message: 'Password SMTP tersimpan akan dihapus dari pengaturan.' }))) return;
+      try {
+        const res = await apiFetch('/api/admin/outbound-config', {
+          method: 'PATCH',
+          admin: true,
+          body: JSON.stringify({ clearSmtpPass: true }),
+        });
+        applyOutboundConfig(res.config);
+        showToast('Password SMTP dihapus.');
+      } catch (err) {
+        showToast(`Gagal menghapus password SMTP: ${err.message}`, 'error');
+      }
+    });
+  }
 }
 
 /* Custom AMC Dropdown Engine (order.amc.web.id sky blue design) */

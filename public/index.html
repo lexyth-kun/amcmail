@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/css/style.css?v=202611240343">
+  <link rel="stylesheet" href="/css/style.css?v=20261203">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Langsung ke konten utama</a>
@@ -83,9 +83,14 @@
             <span class="sidebar-mailbox-addr">Al Muthi Creative</span>
           </div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" id="btn-sidebar-quick-create" style="width:100%;">
-          + Buat Email Baru
-        </button>
+        <div class="sidebar-quick-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-sidebar-quick-create" style="flex:1;">
+            + Buat Email
+          </button>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-sidebar-quick-compose" style="flex:1;">
+            Kirim Email
+          </button>
+        </div>
       </div>
 
       <div class="sidebar-section-label">Workspace Admin</div>
@@ -96,6 +101,14 @@
             <span>Buat &amp; Kelola Email</span>
           </span>
           <span class="sidebar-count" id="admin-side-mailboxes">0</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-admin-view="compose" id="admin-nav-compose">
+          <span class="sidebar-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+            <span>Kirim Email</span>
+          </span>
+          <span class="sidebar-count" id="admin-side-sent">0</span>
         </button>
 
         <button type="button" class="sidebar-link" data-admin-view="catchall" id="admin-nav-catchall">
@@ -297,7 +310,7 @@
         </div>
       </header>
 
-      <!-- Order-style 3-card Stat Grid -->
+      <!-- Order-style 4-card Stat Grid -->
       <div class="desktop-stat-grid" aria-label="Ringkasan Workspace Admin">
         <button type="button" class="desktop-stat-card" data-admin-view="mailboxes">
           <span class="desktop-stat-icon" aria-hidden="true">
@@ -315,7 +328,17 @@
           </span>
           <span class="stat-card-copy">
             <strong id="kpi-total-emails">0</strong>
-            <span>Pesan (<span id="kpi-emails-24h">0</span> / 24j)</span>
+            <span>Masuk (<span id="kpi-emails-24h">0</span> / 24j)</span>
+          </span>
+        </button>
+
+        <button type="button" class="desktop-stat-card" data-admin-view="compose">
+          <span class="desktop-stat-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+          </span>
+          <span class="stat-card-copy">
+            <strong id="kpi-total-sent">0</strong>
+            <span>Terkirim (<span id="kpi-sent-24h">0</span> / 24j)</span>
           </span>
         </button>
 
@@ -451,6 +474,222 @@
         </div>
       </section>
 
+      <!-- Admin View 1B: Kirim Email & Riwayat Terkirim -->
+      <section id="admin-view-compose" class="admin-view-section hidden">
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">1</span>
+              <div>
+                <h2>Tulis &amp; Kirim Email Keluar</h2>
+                <p class="card-sub">Kirim email dari alamat terdaftar atau username bebas pada domain aktif AMC ke alamat tujuan mana pun.</p>
+              </div>
+            </div>
+            <div class="compose-provider-bar" id="compose-provider-strip">
+              <span class="badge badge-brand" id="compose-provider-pill">Memeriksa provider...</span>
+              <button type="button" class="btn btn-soft btn-sm" data-admin-view="settings">Atur Provider</button>
+            </div>
+          </div>
+
+          <div class="compose-reply-banner hidden" id="compose-reply-banner">
+            <div class="compose-reply-copy">
+              <span class="badge badge-brand">Balas Pesan</span>
+              <span id="compose-reply-info">Membalas pesan...</span>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-compose-cancel-reply">Batal Balas</button>
+          </div>
+
+          <form class="compose-form" id="admin-compose-form" novalidate>
+            <div class="compose-sender-block">
+              <div class="compose-sender-header">
+                <span class="builder-label">Pengirim (From)</span>
+                <div class="compose-seg-toggle" role="tablist" aria-label="Mode Pengirim">
+                  <button type="button" class="compose-seg-btn is-active" data-compose-from-mode="mailbox" id="btn-from-mode-mailbox" role="tab" aria-selected="true">
+                    Email Terdaftar
+                  </button>
+                  <button type="button" class="compose-seg-btn" data-compose-from-mode="custom" id="btn-from-mode-custom" role="tab" aria-selected="false">
+                    Username @ Domain
+                  </button>
+                </div>
+              </div>
+
+              <div class="compose-sender-grid" id="compose-from-mailbox-wrap">
+                <div class="form-field">
+                  <label for="select-compose-from-mailbox">Pilih alamat email aktif</label>
+                  <select id="select-compose-from-mailbox" class="select-input mono" data-dd-kind="domain" data-dd-title="Pilih Email Pengirim">
+                    <option value="">Memuat daftar email...</option>
+                  </select>
+                </div>
+                <div class="form-field">
+                  <label for="input-compose-from-name">Nama Pengirim (opsional)</label>
+                  <input type="text" id="input-compose-from-name" class="text-input" placeholder="Al Muthi Creative" maxlength="120">
+                </div>
+              </div>
+
+              <div class="compose-sender-custom hidden" id="compose-from-custom-wrap">
+                <div class="compose-custom-grid">
+                  <div class="form-field">
+                    <label for="input-compose-from-user">Username Pengirim</label>
+                    <input type="text" id="input-compose-from-user" class="text-input mono" placeholder="contoh: cs, billing, atau support" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+                  </div>
+                  <span class="at-divider" aria-hidden="true">@</span>
+                  <div class="form-field">
+                    <label for="select-compose-from-domain">Domain AMC</label>
+                    <select id="select-compose-from-domain" class="select-input" data-dd-kind="domain" data-dd-title="Domain Pengirim AMC"></select>
+                  </div>
+                  <div class="form-field">
+                    <label for="input-compose-from-name-custom">Nama Pengirim (opsional)</label>
+                    <input type="text" id="input-compose-from-name-custom" class="text-input" placeholder="Al Muthi Creative" maxlength="120">
+                  </div>
+                </div>
+                <label class="checkbox-row blob-switch-row" for="check-compose-register-mb" style="margin-top:4px;">
+                  <input type="checkbox" id="check-compose-register-mb" class="blob-switch-input">
+                  <span class="blob-mini-switch" aria-hidden="true">
+                    <span class="blob-mini-track"><span class="blob-mini-sparkles"><i></i><i></i></span></span>
+                    <span class="blob-mini-ball">
+                      <span class="blob-mini-eye is-left"></span>
+                      <span class="blob-mini-eye is-right"></span>
+                      <span class="blob-mini-mouth"></span>
+                      <span class="blob-mini-cheek is-left"></span>
+                      <span class="blob-mini-cheek is-right"></span>
+                    </span>
+                  </span>
+                  <span class="blob-switch-text">Daftarkan otomatis alamat ini ke daftar Email Terdaftar agar balasan juga bisa dibaca di Kotak Masuk publik</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="compose-to-row">
+              <div class="form-field" style="flex:1;">
+                <div class="compose-label-row">
+                  <label for="input-compose-to">Kepada (To) — pisahkan koma bila lebih dari satu</label>
+                  <button type="button" class="ms-adv-link" id="btn-compose-toggle-extra" aria-expanded="false">
+                    + CC / BCC / Reply-To
+                  </button>
+                </div>
+                <input type="text" id="input-compose-to" class="text-input mono" placeholder="contoh: pelanggan@gmail.com, tim@outlook.com" autocomplete="off" spellcheck="false" required>
+              </div>
+            </div>
+
+            <div class="compose-extra-grid hidden" id="compose-extra-fields">
+              <div class="form-field">
+                <label for="input-compose-cc">CC (opsional)</label>
+                <input type="text" id="input-compose-cc" class="text-input mono" placeholder="cc@contoh.com" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-field">
+                <label for="input-compose-bcc">BCC (opsional)</label>
+                <input type="text" id="input-compose-bcc" class="text-input mono" placeholder="bcc@contoh.com" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-field">
+                <label for="input-compose-replyto">Reply-To (opsional)</label>
+                <input type="email" id="input-compose-replyto" class="text-input mono" placeholder="balasan@amc.web.id" autocomplete="off" spellcheck="false">
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="input-compose-subject">Subjek</label>
+              <input type="text" id="input-compose-subject" class="text-input" placeholder="Masukkan judul / subjek email..." maxlength="300" required>
+            </div>
+
+            <div class="form-field">
+              <div class="compose-label-row">
+                <label for="input-compose-body">Isi Pesan</label>
+                <div class="compose-body-controls">
+                  <div class="compose-seg-toggle is-sm" role="tablist" aria-label="Format Isi Pesan">
+                    <button type="button" class="compose-seg-btn is-active" data-compose-body-mode="text" id="btn-body-mode-text" role="tab" aria-selected="true">Teks Biasa</button>
+                    <button type="button" class="compose-seg-btn" data-compose-body-mode="html" id="btn-body-mode-html" role="tab" aria-selected="false">HTML</button>
+                  </div>
+                  <button type="button" class="btn btn-soft btn-sm hidden" id="btn-compose-preview-html">Pratinjau HTML</button>
+                </div>
+              </div>
+              <textarea id="input-compose-body" class="textarea-input compose-body-textarea" rows="8" placeholder="Tulis isi pesan email Anda di sini..." required></textarea>
+              <div class="compose-html-preview hidden" id="compose-html-preview-wrap">
+                <div class="compose-preview-head">Pratinjau Tampilan HTML</div>
+                <iframe id="compose-html-preview-frame" class="html-frame" style="min-height:240px;height:280px;" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Pratinjau HTML Email"></iframe>
+              </div>
+            </div>
+
+            <div class="compose-attachments-box">
+              <div class="compose-att-head">
+                <input type="file" id="input-compose-files" class="hidden" multiple>
+                <button type="button" class="btn btn-soft btn-sm" id="btn-compose-add-file">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:15px;height:15px;"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>
+                  <span>Tambah Lampiran</span>
+                </button>
+                <span class="field-hint" id="compose-att-hint">Opsional · Maksimal 10 file, total 5 MB</span>
+              </div>
+              <div class="compose-att-list hidden" id="compose-attachments-list"></div>
+            </div>
+
+            <div class="compose-feedback hidden" id="compose-feedback" role="alert"></div>
+
+            <div class="toolbar-group compose-submit-row">
+              <button type="submit" class="btn btn-primary" id="btn-compose-submit">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" style="width:16px;height:16px;"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                <span id="btn-compose-submit-label">Kirim Email Sekarang</span>
+              </button>
+              <button type="button" class="btn btn-soft" id="btn-compose-reset">Bersihkan</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">2</span>
+              <div>
+                <h2>Riwayat Email Terkirim</h2>
+                <p class="card-sub">Seluruh catatan pengiriman email keluar beserta status pengiriman dan provider yang digunakan.</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm btn-refresh-anim" id="btn-admin-refresh-sent">
+              <svg class="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Segarkan</span>
+            </button>
+          </div>
+
+          <div class="admin-filter-row is-sent-filters">
+            <div class="form-field">
+              <label for="admin-sent-filter-domain">Domain Pengirim</label>
+              <select id="admin-sent-filter-domain" class="select-input" data-dd-kind="domain" data-dd-title="Filter Domain Pengirim">
+                <option value="all">Semua Domain</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="admin-sent-filter-status">Status</label>
+              <select id="admin-sent-filter-status" class="select-input" data-dd-kind="type" data-dd-title="Filter Status Kirim">
+                <option value="all">Semua Status</option>
+                <option value="sent">Terkirim</option>
+                <option value="failed">Gagal</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="admin-sent-filter-search">Cari Penerima, Pengirim, atau Subjek</label>
+              <input type="search" id="admin-sent-filter-search" class="text-input" placeholder="Ketik alamat atau subjek...">
+            </div>
+          </div>
+
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Dari &amp; Kepada</th>
+                  <th>Subjek &amp; Provider</th>
+                  <th>Status</th>
+                  <th>Waktu</th>
+                  <th style="text-align:right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-sent-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- Admin View 2: Full-Page Unified Split-Pane Catch-All Inbox Reader -->
       <section id="admin-view-catchall" class="admin-view-section is-fill-view hidden">
         <div class="admin-card" style="padding:16px 20px;">
@@ -564,12 +803,22 @@
           </div>
 
           <details class="cf-guide-box">
-            <summary>Panduan menghubungkan domain ke Cloudflare Email Routing (Catch-All)</summary>
+            <summary>Panduan menghubungkan domain ke Cloudflare Email Routing (Terima Email / Catch-All)</summary>
             <ol class="cf-guide-steps">
               <li>Tambahkan domain Anda ke akun Cloudflare AMC ini dan ganti Nameserver di registrar sampai berstatus Active.</li>
               <li>Buka menu Email Service lalu Email Routing, klik Onboard Domain, pilih domain, lalu klik Activate (hapus MX lama dulu jika bentrok).</li>
-              <li>Buka tab Routing rules, hapus aturan Custom address yang ingin dialihkan, lalu aktifkan Catch-all address dengan aksi Send to a Worker ke Worker <code>mail-amc</code>.</li>
+              <li>Buka tab Routing rules, hapus aturan Custom address yang ingin dialihkan, lalu aktifkan Catch-all address dengan aksi Send to a Worker ke Worker <code>amcmail</code>.</li>
               <li>Email pertama yang masuk akan otomatis menandai domain sebagai Terkoneksi.</li>
+            </ol>
+          </details>
+
+          <details class="cf-guide-box" style="margin-top:10px;">
+            <summary>Panduan mengaktifkan Pengiriman Email Keluar (Outbound dari domain Anda)</summary>
+            <ol class="cf-guide-steps">
+              <li><strong>Opsi 1 — Cloudflare Email Sending (Native, tanpa API Key)</strong>: Di Cloudflare Dashboard buka <code>Compute &gt; Email Service &gt; Email Sending &gt; Onboard Domain</code>, pilih domain Anda (SPF, DKIM, DMARC, dan <code>cf-bounce</code> otomatis dipasang). <em>Catatan:</em> Pada Workers Free hanya bisa kirim ke Verified Destination Addresses; untuk kirim bebas ke Gmail/semua alamat perlu Workers Paid ($5/bln, termasuk 3.000 email/bln).</li>
+              <li><strong>Opsi 2 — Brevo API (Gratis 300 email/hari, kirim ke semua alamat &amp; banyak domain)</strong>: Daftar gratis di <code>brevo.com</code>, buka <code>Senders, Domains &amp; IP &gt; Domains</code>, tambahkan domain Anda lalu pasang DNS TXT/DKIM di Cloudflare. Buat API Key (SMTP &amp; API) lalu tempel di menu <strong>Pengaturan &gt; Konfigurasi Pengiriman Email</strong>.</li>
+              <li><strong>Opsi 3 — Resend API (Gratis 3.000 email/bln, hingga 3 domain)</strong>: Daftar di <code>resend.com</code>, verifikasi domain (pastikan record CNAME/TXT di Cloudflare berstatus <em>DNS only / awan abu-abu</em>), lalu tempel API Key di <strong>Pengaturan</strong>.</li>
+              <li><strong>Opsi 4 — Server SMTP Kustom (SMTPS TLS Port 465 / STARTTLS 587)</strong>: Masukkan host, port, username, dan password/token SMTP (termasuk Cloudflare SMTP <code>smtp.mx.cloudflare.net:465</code>, Brevo SMTP, Zoho, atau Mailgun).</li>
             </ol>
           </details>
         </div>
@@ -577,6 +826,128 @@
 
       <!-- Admin View 4: Pengaturan & Uji Kirim -->
       <section id="admin-view-settings" class="admin-view-section hidden">
+        <form class="admin-card outbound-config-card" id="admin-outbound-form">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="width:16px;height:16px;"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+              </span>
+              <div>
+                <h2>Konfigurasi Pengiriman Email Keluar (Outbound)</h2>
+                <p class="card-sub">Pilih layanan pengiriman untuk mengirim email dari alamat dan domain AMC Anda. Kunci API disimpan aman di server dan tidak ditampilkan ulang secara utuh.</p>
+              </div>
+            </div>
+            <span class="badge badge-brand" id="outbound-status-badge">Memuat status...</span>
+          </div>
+
+          <div class="outbound-top-grid">
+            <div class="form-field">
+              <label for="select-outbound-provider">Provider Pengiriman Email</label>
+              <select id="select-outbound-provider" class="select-input" data-dd-kind="sim" data-dd-title="Pilih Provider Kirim">
+                <option value="auto">Otomatis (Brevo / Resend / SMTP jika diisi, lalu Cloudflare)</option>
+                <option value="cloudflare">Cloudflare Email Service (Native Binding — tanpa API Key)</option>
+                <option value="brevo">Brevo API (Gratis 300/hari · Banyak Domain · Kirim ke Semua Email)</option>
+                <option value="resend">Resend API (Gratis 3.000/bln · Hingga 3 Domain · Kirim ke Semua Email)</option>
+                <option value="smtp">SMTP Kustom (SMTPS Port 465 / STARTTLS Port 587)</option>
+              </select>
+            </div>
+            <div class="form-field">
+              <label for="input-outbound-from-name">Nama Pengirim Default</label>
+              <input type="text" id="input-outbound-from-name" class="text-input" placeholder="Al Muthi Creative" maxlength="120">
+            </div>
+          </div>
+
+          <div class="outbound-provider-panel" id="outbound-panel-cloudflare">
+            <div class="outbound-info-box">
+              <div class="outbound-info-title">
+                <span>Cloudflare Email Service (Binding <code>EMAIL</code>)</span>
+                <span class="badge badge-otp" id="outbound-cf-binding-badge">Memeriksa binding...</span>
+              </div>
+              <p>
+                Binding <code>[[send_email]]</code> sudah terpasang di <code>wrangler.toml</code>. Cukup aktifkan domain Anda di
+                <strong>Cloudflare Dashboard &gt; Compute &gt; Email Service &gt; Email Sending &gt; Onboard Domain</strong>.
+                Pada <strong>Workers Paid</strong> ($5/bln, 3.000 email/bln) bisa kirim ke semua alamat email.
+                Pada <strong>Workers Free</strong>, Cloudflare hanya mengizinkan kirim ke <em>Verified Destination Addresses</em> — gunakan <strong>Brevo</strong> atau <strong>Resend</strong> di bawah bila ingin kirim gratis ke Gmail/Outlook/alamat mana saja.
+              </p>
+            </div>
+          </div>
+
+          <div class="outbound-provider-panel" id="outbound-panel-brevo">
+            <div class="outbound-secret-row">
+              <div class="form-field" style="flex:1;">
+                <div class="compose-label-row">
+                  <label for="input-outbound-brevo-key">Brevo API Key (<code>xkeysib-...</code>)</label>
+                  <span class="outbound-key-status" id="outbound-brevo-status">Belum diisi</span>
+                </div>
+                <input type="password" id="input-outbound-brevo-key" class="text-input mono" placeholder="Kosongkan bila tidak ingin mengubah key tersimpan..." autocomplete="new-password" spellcheck="false">
+              </div>
+              <button type="button" class="btn btn-sm btn-danger-outline hidden" id="btn-clear-brevo-key">Hapus Key</button>
+            </div>
+            <p class="field-hint">
+              Gratis 300 email/hari ke alamat mana saja &amp; mendukung banyak domain kustom. Autentikasi domain Anda di <code>brevo.com &gt; Senders, Domains &amp; IP &gt; Domains</code>, lalu buat API Key di <code>SMTP &amp; API</code> (atau set Secret <code>BREVO_API_KEY</code>).
+            </p>
+          </div>
+
+          <div class="outbound-provider-panel" id="outbound-panel-resend">
+            <div class="outbound-secret-row">
+              <div class="form-field" style="flex:1;">
+                <div class="compose-label-row">
+                  <label for="input-outbound-resend-key">Resend API Key (<code>re_...</code>)</label>
+                  <span class="outbound-key-status" id="outbound-resend-status">Belum diisi</span>
+                </div>
+                <input type="password" id="input-outbound-resend-key" class="text-input mono" placeholder="Kosongkan bila tidak ingin mengubah key tersimpan..." autocomplete="new-password" spellcheck="false">
+              </div>
+              <button type="button" class="btn btn-sm btn-danger-outline hidden" id="btn-clear-resend-key">Hapus Key</button>
+            </div>
+            <p class="field-hint">
+              Gratis 3.000 email/bulan (100/hari) hingga 3 domain kustom. Verifikasi domain di <code>resend.com/domains</code> (record DNS Cloudflare wajib <em>DNS-only</em>), lalu buat API Key (atau set Secret <code>RESEND_API_KEY</code>).
+            </p>
+          </div>
+
+          <div class="outbound-provider-panel" id="outbound-panel-smtp">
+            <div class="outbound-smtp-grid">
+              <div class="form-field">
+                <label for="input-outbound-smtp-host">SMTP Host</label>
+                <input type="text" id="input-outbound-smtp-host" class="text-input mono" placeholder="smtp.mx.cloudflare.net / smtp-relay.brevo.com" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-field">
+                <label for="input-outbound-smtp-port">Port (465 TLS / 587 STARTTLS)</label>
+                <input type="number" id="input-outbound-smtp-port" class="text-input mono" value="465" min="1" max="65535">
+              </div>
+              <div class="form-field">
+                <label for="select-outbound-smtp-secure">Keamanan TLS</label>
+                <select id="select-outbound-smtp-secure" class="select-input" data-dd-kind="type" data-dd-title="Mode TLS SMTP">
+                  <option value="auto">Otomatis (465=TLS, 587=STARTTLS)</option>
+                  <option value="tls">Implicit TLS (Port 465)</option>
+                  <option value="starttls">STARTTLS (Port 587)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="input-outbound-smtp-user">Username SMTP</label>
+                <input type="text" id="input-outbound-smtp-user" class="text-input mono" placeholder="api_token atau user@domain.com" autocomplete="off" spellcheck="false">
+              </div>
+              <div class="form-field" style="grid-column:span 2;">
+                <div class="compose-label-row">
+                  <label for="input-outbound-smtp-pass">Password / Token SMTP</label>
+                  <span class="outbound-key-status" id="outbound-smtp-status">Belum diisi</span>
+                </div>
+                <div class="outbound-secret-row">
+                  <input type="password" id="input-outbound-smtp-pass" class="text-input mono" style="flex:1;" placeholder="Kosongkan bila tidak ingin mengubah password tersimpan..." autocomplete="new-password">
+                  <button type="button" class="btn btn-sm btn-danger-outline hidden" id="btn-clear-smtp-pass">Hapus Sandi</button>
+                </div>
+              </div>
+            </div>
+            <p class="field-hint">
+              Cloudflare Workers memblokir port 25; gunakan port <strong>465 (SMTPS)</strong> untuk koneksi paling stabil (contoh: Cloudflare SMTP <code>smtp.mx.cloudflare.net:465</code> dengan username <code>api_token</code>).
+            </p>
+          </div>
+
+          <div class="toolbar-group" style="margin-top:4px;">
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-save-outbound-config">Simpan Konfigurasi Kirim</button>
+            <button type="button" class="btn btn-soft btn-sm" data-admin-view="compose">Buka Halaman Kirim Email</button>
+          </div>
+        </form>
+
         <div class="settings-grid">
           <form class="settings-card" id="admin-settings-form">
             <h2>Retensi dan Penerimaan Domain</h2>
@@ -620,13 +991,13 @@
           </form>
 
           <form class="settings-card" id="admin-sim-form">
-            <h2>Kirim Uji Coba Email</h2>
+            <h2>Simulasi Email Masuk (Uji Inbox)</h2>
             <div class="form-field">
               <label for="input-admin-sim-to">Alamat tujuan</label>
               <select id="input-admin-sim-to" class="select-input mono" data-dd-kind="domain" data-dd-title="Email Aktif Tujuan" required>
                 <option value="">Memuat email aktif...</option>
               </select>
-              <p class="field-hint">Hanya menampilkan alamat email yang berstatus Aktif.</p>
+              <p class="field-hint">Hanya menampilkan alamat email yang berstatus Aktif (simulasi lokal ke D1).</p>
             </div>
             <div class="form-field">
               <label for="select-admin-sim-type">Skenario uji</label>
@@ -635,7 +1006,7 @@
                 <option value="welcome">Email HTML dengan Lampiran</option>
               </select>
             </div>
-            <button type="submit" class="btn btn-primary btn-sm">Kirim Uji Coba</button>
+            <button type="submit" class="btn btn-primary btn-sm">Kirim Uji Coba Masuk</button>
           </form>
         </div>
       </section>
@@ -1253,10 +1624,15 @@
 
   <!-- Mobile Bottom Navigation: Admin (< 1024px) -->
   <nav class="mobile-bottom-nav" aria-label="Navigasi bawah mobile">
-    <div class="mobile-nav-grid hidden" id="mob-nav-admin-bar">
+    <div class="mobile-nav-grid is-five-col hidden" id="mob-nav-admin-bar">
       <button type="button" class="mobile-nav-item is-active" data-admin-view="mailboxes" id="mob-admin-mailboxes">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
         <span>Email</span>
+      </button>
+
+      <button type="button" class="mobile-nav-item" data-admin-view="compose" id="mob-admin-compose">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+        <span>Kirim</span>
       </button>
 
       <button type="button" class="mobile-nav-item" data-admin-view="catchall" id="mob-admin-catchall">
@@ -1290,7 +1666,7 @@
       <div class="modal-body">
         <form class="admin-login-box" id="admin-login-form">
           <p class="hero-subtitle" style="margin:0;">
-            Login dengan PIN Admin untuk membuka halaman Workspace Admin penuh: buat email baru, baca semua pesan masuk, dan kelola domain AMC.
+            Login dengan PIN Admin untuk membuka halaman Workspace Admin penuh: buat email baru, kirim email, baca semua pesan masuk, dan kelola domain AMC.
           </p>
           <div class="form-field">
             <label for="input-admin-pin">PIN Admin</label>
@@ -1303,8 +1679,19 @@
     </div>
   </div>
 
+  <!-- Sent Email Detail Modal -->
+  <div class="modal-backdrop hidden" id="sent-detail-modal" role="dialog" aria-modal="true" aria-labelledby="sent-detail-title">
+    <div class="modal-panel is-sent-detail">
+      <div class="modal-head">
+        <h2 class="modal-title" id="sent-detail-title">Detail Email Terkirim</h2>
+        <button type="button" class="btn btn-sm" id="btn-close-sent-detail" aria-label="Tutup Detail Email">Tutup</button>
+      </div>
+      <div class="modal-body" id="sent-detail-body"></div>
+    </div>
+  </div>
+
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=202611240343"></script>
+  <script type="module" src="/js/app.js?v=20261203"></script>
 </body>
 </html>
