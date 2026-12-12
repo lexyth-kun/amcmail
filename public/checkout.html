@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout Langganan — AMC Mail</title>
+  <meta name="description" content="Halaman Checkout & Pembayaran QRIS Otomatis untuk Paket AMC Mail Premium (Rp 49.000/bulan) & AMC Mail Ultra Custom Domain (Rp 499.000/tahun).">
+  <link rel="icon" type="image/png" href="/assets/favicon-32.png">
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('amcmail_theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <link rel="stylesheet" href="/css/style.css?v=20261212h">
+  <link rel="stylesheet" href="/css/amc-seasonal.css?v=20261212b">
+</head>
+<body class="checkout-page-body">
+  <!-- Focused Standalone Checkout Header -->
+  <header class="checkout-topbar">
+    <div class="checkout-topbar-inner">
+      <div class="checkout-top-left">
+        <a href="/langganan" class="checkout-back-btn" id="co-btn-back">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="19" y1="12" x2="5" y2="12"></line>
+            <polyline points="12 19 5 12 12 5"></polyline>
+          </svg>
+          <span>Kembali ke Paket</span>
+        </a>
+        <a href="/" class="mobile-brand checkout-brand" aria-label="AMC Mail Beranda">
+          <div class="mobile-logo-tile logo-sweep-wrap">
+            <img src="/assets/amc-logo.png" alt="Logo Al Muthi Creative" width="28" height="28">
+          </div>
+          <div>
+            <span class="brand-title">AMC <span>Mail</span></span>
+            <span class="brand-sub">Checkout Resmi</span>
+          </div>
+        </a>
+      </div>
+
+      <!-- 3-Step Checkout Progress Stepper -->
+      <nav class="checkout-stepper" aria-label="Tahapan Checkout">
+        <div class="co-step is-active" id="co-step-1">
+          <span class="co-step-num">1</span>
+          <span class="co-step-label">Detail Pesanan</span>
+        </div>
+        <span class="co-step-sep" aria-hidden="true"></span>
+        <div class="co-step" id="co-step-2">
+          <span class="co-step-num">2</span>
+          <span class="co-step-label">Pembayaran QRIS</span>
+        </div>
+        <span class="co-step-sep" aria-hidden="true"></span>
+        <div class="co-step" id="co-step-3">
+          <span class="co-step-num">3</span>
+          <span class="co-step-label">Paket Aktif</span>
+        </div>
+      </nav>
+
+      <div class="checkout-top-right">
+        <span class="checkout-user-pill hidden" id="co-header-user-pill">
+          <span class="user-online-dot" aria-hidden="true"></span>
+          <span id="co-header-username">@akun</span>
+        </span>
+
+        <button type="button" class="blob-toggle" id="co-btn-theme" role="switch" aria-checked="false" aria-label="Mode gelap" title="Ganti tema terang atau gelap">
+          <span class="blob-track" aria-hidden="true">
+            <span class="blob-sky-glow"></span>
+            <span class="blob-stars"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="blob-sparkles"><i></i><i></i><i></i></span>
+          </span>
+          <span class="blob-ball" aria-hidden="true">
+            <span class="blob-arm is-left"></span>
+            <span class="blob-arm is-right"></span>
+            <span class="blob-face">
+              <span class="blob-eye is-left"></span>
+              <span class="blob-eye is-right"></span>
+              <span class="blob-mouth"></span>
+              <span class="blob-cheek is-left"></span>
+              <span class="blob-cheek is-right"></span>
+            </span>
+          </span>
+          <span class="blob-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="checkout-main">
+    <!-- Loading State -->
+    <div class="checkout-loading" id="co-loading">
+      <div class="checkout-spinner" aria-hidden="true"></div>
+      <p>Menyiapkan halaman checkout AMC Mail...</p>
+    </div>
+
+    <!-- STAGE 1: KONFIGURASI PESANAN (Plan + Custom Domain + Account + Sticky Summary) -->
+    <section class="checkout-layout hidden" id="co-stage-config" aria-label="Konfigurasi Pesanan">
+      <div class="checkout-left-col">
+        <!-- Card A: Akun Penerima Paket -->
+        <div class="admin-card checkout-card" id="co-account-card">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">1</span>
+              <div>
+                <h2>Akun Penerima Paket</h2>
+                <p class="card-sub">Paket berlangganan dan custom domain akan langsung aktif di akun AMC Mail ini.</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Logged-In Account Summary -->
+          <div class="co-authed-box hidden" id="co-authed-box">
+            <div class="co-authed-identity">
+              <span class="co-avatar" id="co-user-avatar">A</span>
+              <div class="co-authed-meta">
+                <strong id="co-user-display">Nama Pengguna</strong>
+                <span class="mono" id="co-user-handle">@username</span>
+              </div>
+              <span class="plan-pill is-free" id="co-user-plan-pill">FREE</span>
+            </div>
+            <div class="co-authed-actions">
+              <button type="button" class="btn btn-sm btn-soft" id="co-btn-switch-account">Ganti Akun</button>
+            </div>
+          </div>
+
+          <!-- Inline Guest Login / Register -->
+          <div class="co-guest-auth hidden" id="co-guest-auth">
+            <div class="user-auth-tabs" role="tablist" aria-label="Masuk atau Daftar Akun">
+              <button type="button" class="user-auth-tab is-active" id="co-tab-register" role="tab" aria-selected="true">Daftar Akun Baru</button>
+              <button type="button" class="user-auth-tab" id="co-tab-login" role="tab" aria-selected="false">Sudah Punya Akun (Masuk)</button>
+            </div>
+
+            <form class="co-auth-form" id="co-auth-form" novalidate>
+              <div class="checkout-meta-grid">
+                <div class="form-field">
+                  <label for="co-auth-username">Username Akun</label>
+                  <input type="text" id="co-auth-username" class="text-input mono" placeholder="contoh: budi_amc" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+                </div>
+                <div class="form-field" id="co-auth-display-field">
+                  <label for="co-auth-display">Nama Tampilan (opsional)</label>
+                  <input type="text" id="co-auth-display" class="text-input" placeholder="contoh: Budi Santoso" maxlength="60">
+                </div>
+              </div>
+
+              <div class="checkout-meta-grid">
+                <div class="form-field">
+                  <label for="co-auth-password">Password</label>
+                  <div class="ms-pass-wrap">
+                    <input type="password" id="co-auth-password" class="text-input ms-pass-input" placeholder="Minimal 6 karakter" autocomplete="new-password" required>
+                    <button type="button" class="ms-eye-btn" id="co-btn-toggle-pass" aria-label="Tampilkan password" aria-pressed="false">
+                      <svg class="eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                        <circle cx="12" cy="12" r="3"></circle>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+                <div class="form-field" id="co-auth-confirm-field">
+                  <label for="co-auth-confirm">Konfirmasi Password</label>
+                  <input type="password" id="co-auth-confirm" class="text-input" placeholder="Ulangi password" autocomplete="new-password">
+                </div>
+              </div>
+
+              <p class="builder-error hidden" id="co-auth-error" role="alert"></p>
+
+              <div class="co-auth-submit-row">
+                <span class="field-hint" style="margin:0;">Login sekali untuk sinkronisasi email, langganan, &amp; 2FA di semua perangkat.</span>
+                <button type="submit" class="btn btn-primary" id="co-btn-auth-submit">Daftar &amp; Lanjutkan</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- Card B: Pilihan Paket & Konfigurasi -->
+        <form class="admin-card checkout-card" id="co-order-form" novalidate>
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">2</span>
+              <div>
+                <h2>Konfigurasi Paket Langganan</h2>
+                <p class="card-sub">Pilih paket yang diinginkan dan lengkapi detail aktivasi sebelum menuju pembayaran QRIS.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="checkout-plan-selector" role="radiogroup" aria-label="Pilih paket layanan">
+            <button type="button" class="checkout-plan-opt is-active" data-co-plan="premium" id="co-opt-premium" role="radio" aria-checked="true">
+              <div class="checkout-plan-opt-top">
+                <strong>AMC Mail Premium</strong>
+                <span class="plan-pill is-premium">Populer</span>
+              </div>
+              <div class="checkout-plan-opt-price">Rp 49.000 <span>/ 30 hari</span></div>
+              <div class="checkout-plan-opt-sub">Unlimited email · Semua domain website AMC Mail</div>
+            </button>
+
+            <button type="button" class="checkout-plan-opt" data-co-plan="ultra" id="co-opt-ultra" role="radio" aria-checked="false">
+              <div class="checkout-plan-opt-top">
+                <strong>AMC Mail Ultra</strong>
+                <span class="plan-pill is-ultra">Custom Domain</span>
+              </div>
+              <div class="checkout-plan-opt-price">Rp 499.000 <span>/ 1 tahun</span></div>
+              <div class="checkout-plan-opt-sub">Unlimited + 1 Custom Domain (.com / .co.id / bebas)</div>
+            </button>
+          </div>
+
+          <!-- Ultra Custom Domain Box -->
+          <div class="checkout-custom-domain-box hidden" id="co-custom-domain-box">
+            <div class="form-field">
+              <label for="co-input-domain">Nama Custom Domain yang Diinginkan</label>
+              <input
+                type="text"
+                id="co-input-domain"
+                class="text-input mono"
+                placeholder="contoh: bisnisku.com atau toko.co.id"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+              >
+              <p class="field-hint">Mendukung ekstensi <code>.com</code>, <code>.co.id</code>, <code>.id</code>, <code>.net</code>, <code>.org</code>, <code>.my.id</code>, <code>.biz.id</code>, dan lainnya.</p>
+            </div>
+
+            <div class="form-field">
+              <label>Status Kepemilikan Domain</label>
+              <div class="checkout-domain-mode-row">
+                <label class="checkout-radio-card">
+                  <input type="radio" name="co-domain-mode" value="buy_and_setup" checked>
+                  <span>
+                    <strong>Domain Baru (Bantu Beli &amp; Setup AMC)</strong>
+                    <small>Tim AMC bantu cek ketersediaan, daftarkan, &amp; hubungkan ke akun Anda.</small>
+                  </span>
+                </label>
+                <label class="checkout-radio-card">
+                  <input type="radio" name="co-domain-mode" value="own_domain">
+                  <span>
+                    <strong>Sudah Punya Domain Sendiri</strong>
+                    <small>Tim AMC pandu koneksi Cloudflare Email Routing agar langsung aktif.</small>
+                  </span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="checkout-meta-grid">
+            <div class="form-field">
+              <label for="co-input-wa">Nomor WhatsApp Aktif (disarankan)</label>
+              <input type="tel" id="co-input-wa" class="text-input" placeholder="contoh: 081234567890" maxlength="32">
+            </div>
+            <div class="form-field">
+              <label for="co-input-notes">Catatan untuk Tim AMC (opsional)</label>
+              <input type="text" id="co-input-notes" class="text-input" placeholder="Misal: alternatif domain atau jadwal aktif" maxlength="250">
+            </div>
+          </div>
+
+          <p class="builder-error hidden" id="co-order-error" role="alert"></p>
+
+          <div class="checkout-submit-row">
+            <div class="checkout-total-preview">
+              <span>Total yang Harus Dibayar</span>
+              <strong id="co-form-total">Rp 49.000</strong>
+            </div>
+            <button type="submit" class="btn btn-primary btn-checkout-submit" id="co-btn-create-invoice">
+              <span>Lanjut ke Pembayaran QRIS</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Right Column: Sticky Executive Order Summary -->
+      <aside class="checkout-right-col" aria-label="Ringkasan Pesanan">
+        <div class="admin-card checkout-summary-card">
+          <div class="co-summary-head">
+            <span class="plan-pill is-premium" id="co-sum-pill">POPULER</span>
+            <h2 id="co-sum-title">AMC Mail Premium</h2>
+            <p class="card-sub" id="co-sum-desc">Unlimited email &amp; akses penuh semua domain website AMC Mail selama 30 hari.</p>
+          </div>
+
+          <ul class="pricing-features co-sum-features" id="co-sum-features"></ul>
+
+          <div class="payment-invoice-meta">
+            <div class="payment-meta-row">
+              <span>Masa Aktif</span>
+              <strong id="co-sum-duration">30 Hari</strong>
+            </div>
+            <div class="payment-meta-row hidden" id="co-sum-domain-row">
+              <span>Custom Domain</span>
+              <strong class="mono" id="co-sum-domain">-</strong>
+            </div>
+            <div class="payment-meta-row">
+              <span>Metode Pembayaran</span>
+              <strong>QRIS Nominal Otomatis</strong>
+            </div>
+            <div class="payment-meta-row">
+              <span>Biaya Layanan</span>
+              <strong style="color:var(--otp-text);">Gratis (Rp 0)</strong>
+            </div>
+            <div class="payment-meta-row is-total">
+              <span>Total Tagihan</span>
+              <strong class="mono" id="co-sum-total">Rp 49.000</strong>
+            </div>
+          </div>
+
+          <div class="co-security-note">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><polyline points="9 12 11 14 15 10"></polyline></svg>
+            <span>Pembayaran resmi langsung ke merchant <strong>AL MUTHI (QRIS)</strong>. Nominal langsung terisi otomatis saat di-scan.</span>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- STAGE 2 & 3: PEMBAYARAN QRIS & STATUS AKTIVASI -->
+    <section class="checkout-layout hidden" id="co-stage-payment" aria-label="Pembayaran QRIS dan Status Invoice">
+      <!-- Left Column: Dedicated Pure QRIS Payment Stage -->
+      <div class="checkout-left-col">
+        <!-- Approved Celebration Banner (Stage 3) -->
+        <div class="admin-card co-approved-card hidden" id="co-approved-card">
+          <div class="co-approved-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><polyline points="20 6 9 17 4 12"></polyline></svg>
+          </div>
+          <h2>Pembayaran Diterima &amp; Paket Anda Aktif!</h2>
+          <p id="co-approved-desc">Akun Anda telah di-upgrade. Seluruh fitur dan domain sesuai paket langsung dapat digunakan sekarang.</p>
+          <div class="co-approved-actions">
+            <a href="/" class="btn btn-primary">Buka Kotak Masuk &amp; Buat Email &rarr;</a>
+            <a href="/langganan" class="btn btn-soft">Kembali ke Halaman Paket</a>
+          </div>
+        </div>
+
+        <!-- Rejected / Cancelled Notice -->
+        <div class="admin-card co-closed-card hidden" id="co-closed-card">
+          <h2 id="co-closed-title">Pesanan Dibatalkan</h2>
+          <p id="co-closed-desc">Invoice ini sudah tidak aktif. Anda dapat membuat pesanan baru kapan saja.</p>
+          <div class="co-approved-actions">
+            <button type="button" class="btn btn-primary" id="co-btn-new-from-closed">Buat Pesanan Baru</button>
+            <a href="/langganan" class="btn btn-soft">Lihat Pilihan Paket</a>
+          </div>
+        </div>
+
+        <!-- Active QRIS Stage Card -->
+        <div class="admin-card checkout-card co-qris-card" id="co-qris-card">
+          <div class="admin-card-head">
+            <div>
+              <span class="meta-label">PEMBAYARAN QRIS RESMI</span>
+              <h2 id="co-pay-heading">Scan QRIS untuk Menyelesaikan Pembayaran</h2>
+            </div>
+            <span class="badge badge-brand" id="co-pay-status-badge">Menunggu Pembayaran</span>
+          </div>
+
+          <!-- Clean Nominal Banner (outside QR image, since QR image itself has zero nominal text!) -->
+          <div class="co-amount-banner">
+            <div>
+              <span class="co-amount-label">Total Pembayaran</span>
+              <div class="co-amount-value-row">
+                <strong class="mono" id="co-pay-amount">Rp 49.000</strong>
+                <span class="badge badge-otp" id="co-pay-exact-badge">Nominal Otomatis</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm btn-copy-anim" id="co-btn-copy-amount">Salin Nominal</button>
+          </div>
+
+          <!-- Pure Cropped QR Code Box -->
+          <div class="payment-qris-stage co-qris-stage">
+            <div class="co-qris-pure-frame">
+              <img id="co-qris-img" src="/assets/qris-premium-49k.png" alt="Kode QRIS Pembayaran AMC Mail">
+            </div>
+            <p class="payment-qris-caption" id="co-qris-caption">
+              <strong>Nominal langsung terisi otomatis</strong> saat Anda memindai QRIS ini — tidak perlu mengetik angka manual.
+            </p>
+            <div class="co-ewallet-strip" aria-label="Mendukung semua e-wallet dan mobile banking">
+              <span>DANA</span>
+              <span>GoPay</span>
+              <span>OVO</span>
+              <span>ShopeePay</span>
+              <span>BCA</span>
+              <span>BRI</span>
+              <span>Mandiri</span>
+              <span>BNI</span>
+              <span>SeaBank</span>
+            </div>
+            <div class="payment-qris-tools">
+              <a href="/assets/qris-premium-49k.png" download="QRIS-AMC-Mail-Premium-49k.png" class="btn btn-soft btn-sm" id="co-btn-download-qris">Unduh Gambar QRIS</a>
+              <button type="button" class="btn btn-sm" id="co-btn-check-status">Cek Status Aktivasi</button>
+            </div>
+          </div>
+
+          <ol class="co-scan-steps">
+            <li>Buka aplikasi e-wallet atau mobile banking Anda lalu pilih menu <strong>Scan QRIS</strong>.</li>
+            <li>Pindai kode QR di atas (atau unggah dari galeri setelah klik <em>Unduh Gambar QRIS</em>) — nominal langsung terisi otomatis.</li>
+            <li>Setelah pembayaran berhasil, klik <strong>Saya Sudah Bayar</strong> atau <strong>Konfirmasi via WhatsApp CS</strong> di samping untuk aktivasi cepat.</li>
+          </ol>
+        </div>
+      </div>
+
+      <!-- Right Column: Invoice Details & Confirmation Actions -->
+      <aside class="checkout-right-col" aria-label="Detail Invoice dan Konfirmasi">
+        <div class="admin-card checkout-summary-card">
+          <div class="admin-card-head" style="margin-bottom:4px;">
+            <div>
+              <span class="meta-label">DETAIL INVOICE</span>
+              <h2 class="mono" id="co-inv-code">AMCM-...</h2>
+            </div>
+            <button type="button" class="btn btn-sm btn-copy-anim" id="co-btn-copy-invoice">Salin</button>
+          </div>
+
+          <div class="payment-invoice-meta">
+            <div class="payment-meta-row">
+              <span>Akun Penerima</span>
+              <strong class="mono" id="co-inv-user">@username</strong>
+            </div>
+            <div class="payment-meta-row">
+              <span>Paket Layanan</span>
+              <strong id="co-inv-plan">AMC Mail Premium</strong>
+            </div>
+            <div class="payment-meta-row">
+              <span>Masa Aktif</span>
+              <strong id="co-inv-duration">30 Hari</strong>
+            </div>
+            <div class="payment-meta-row hidden" id="co-inv-domain-row">
+              <span>Custom Domain</span>
+              <strong class="mono" id="co-inv-domain">-</strong>
+            </div>
+            <div class="payment-meta-row hidden" id="co-inv-mode-row">
+              <span>Opsi Domain</span>
+              <strong id="co-inv-mode">-</strong>
+            </div>
+            <div class="payment-meta-row is-total">
+              <span>Total Tagihan</span>
+              <strong class="mono" id="co-inv-amount">Rp 49.000</strong>
+            </div>
+          </div>
+
+          <!-- Confirmation Form (only when pending / waiting_confirmation) -->
+          <div class="payment-confirm-box" id="co-confirm-box">
+            <div class="form-field">
+              <label for="co-input-pay-note">Nama Pengirim / Catatan Pembayaran (opsional)</label>
+              <input type="text" id="co-input-pay-note" class="text-input" placeholder="Misal: Transfer dari DANA a.n. Budi" maxlength="200">
+            </div>
+            <div class="payment-confirm-actions">
+              <button type="button" class="btn btn-primary" id="co-btn-confirm-paid">Saya Sudah Bayar (Kirim Verifikasi)</button>
+              <a href="https://wa.me/6285117120101" target="_blank" rel="noopener noreferrer" class="btn btn-wa-confirm" id="co-btn-wa-cs">
+                Konfirmasi via WhatsApp CS
+              </a>
+            </div>
+          </div>
+
+          <div class="co-secondary-actions" id="co-secondary-actions">
+            <button type="button" class="btn btn-soft btn-sm" id="co-btn-new-order">Buat Pesanan Baru</button>
+            <button type="button" class="btn btn-sm btn-danger-outline hidden" id="co-btn-cancel-order">Batalkan Invoice</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <footer class="site-footer checkout-footer">
+    <span>&copy; <span id="co-footer-year">2026</span> <strong>Al Muthi Creative (AMC)</strong></span>
+    <span class="footer-sep" aria-hidden="true">&middot;</span>
+    <a href="/langganan">Pilihan Paket</a>
+    <span class="footer-sep" aria-hidden="true">&middot;</span>
+    <a href="/">Kotak Masuk</a>
+    <span class="footer-sep" aria-hidden="true">&middot;</span>
+    <a href="/2fa">2FA</a>
+  </footer>
+
+  <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/js/checkout.js?v=20261212g"></script>
+  <script src="/js/amc-seasonal.js?v=20261212b" data-amc-site="amcmail" defer></script>
+</body>
+</html>

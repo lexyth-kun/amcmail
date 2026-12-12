@@ -84,14 +84,12 @@ const state = {
 
   plansMeta: null,
   qrisConfig: {
-    premiumQrisUrl: '/assets/qris-amc.png',
-    premiumQrisIsExact: false,
-    ultraQrisUrl: '/assets/qris-amc.png',
-    ultraQrisIsExact: false,
+    premiumQrisUrl: '/assets/qris-premium-49k.png',
+    premiumQrisIsExact: true,
+    ultraQrisUrl: '/assets/qris-ultra-499k.png',
+    ultraQrisIsExact: true,
     waCs: '6285117120101',
   },
-  selectedOrderPlan: 'premium',
-  activeOrder: null,
 
   twoFaActive: null,
   twoFaCurrentCode: '',
@@ -99,6 +97,7 @@ const state = {
   twoFaCloud: [],
   twoFaSaveScope: 'cloud',
   twoFaFilter: 'all',
+  twoFaSearchQuery: '',
   twoFaShares: [],
   twoFaSharedView: null,
   twoFaTimer: null,
@@ -122,10 +121,10 @@ const state = {
   adminUsers: [],
   adminSubStats: null,
   adminQrisDraft: {
-    premiumQrisUrl: '/assets/qris-amc.png',
-    premiumQrisIsExact: false,
-    ultraQrisUrl: '/assets/qris-amc.png',
-    ultraQrisIsExact: false,
+    premiumQrisUrl: '/assets/qris-premium-49k.png',
+    premiumQrisIsExact: true,
+    ultraQrisUrl: '/assets/qris-ultra-499k.png',
+    ultraQrisIsExact: true,
     waCs: '6285117120101',
   },
   adminMessages: [],
@@ -364,6 +363,8 @@ const els = {
   twofaMigrateSub: $('twofa-migrate-sub'),
   btnTwofaMigrateAll: $('btn-twofa-migrate-all'),
   twofaScopeFilters: $('twofa-scope-filters'),
+  twofaSearchWrap: $('twofa-search-wrap'),
+  input2faSearch: $('input-2fa-search'),
   twofaSavedList: $('twofa-saved-list'),
   twofaSharesWrap: $('twofa-shares-wrap'),
   twofaSharesList: $('twofa-shares-list'),
@@ -448,7 +449,7 @@ const els = {
   qrMigrationList: $('qr-migration-list'),
   qrScanError: $('qr-scan-error'),
 
-  /* Pricing, Checkout & QRIS Order Page */
+  /* Pricing Page & Order History */
   pricingActivePlanPill: $('pricing-active-plan-pill'),
   pricingActivePlanExp: $('pricing-active-plan-exp'),
   pricingActivePlanQuota: $('pricing-active-plan-quota'),
@@ -457,33 +458,6 @@ const els = {
   btnChoosePlanFree: $('btn-choose-plan-free'),
   btnChoosePlanPremium: $('btn-choose-plan-premium'),
   btnChoosePlanUltra: $('btn-choose-plan-ultra'),
-  subscriptionOrderForm: $('subscription-order-form'),
-  optOrderPremium: $('opt-order-premium'),
-  optOrderUltra: $('opt-order-ultra'),
-  checkoutCustomDomainBox: $('checkout-custom-domain-box'),
-  inputOrderCustomDomain: $('input-order-custom-domain'),
-  inputOrderWhatsapp: $('input-order-whatsapp'),
-  inputOrderNotes: $('input-order-notes'),
-  orderFormError: $('order-form-error'),
-  checkoutTotalPrice: $('checkout-total-price'),
-  btnSubmitOrder: $('btn-submit-order'),
-  paymentCardTitle: $('payment-card-title'),
-  paymentCardSub: $('payment-card-sub'),
-  paymentInvoiceStatus: $('payment-invoice-status'),
-  payMetaPlan: $('pay-meta-plan'),
-  payMetaInvoiceRow: $('pay-meta-invoice-row'),
-  payMetaInvoice: $('pay-meta-invoice'),
-  payMetaDomainRow: $('pay-meta-domain-row'),
-  payMetaDomain: $('pay-meta-domain'),
-  payMetaAmount: $('pay-meta-amount'),
-  btnCopyPayAmount: $('btn-copy-pay-amount'),
-  paymentQrisImg: $('payment-qris-img'),
-  paymentQrisCaption: $('payment-qris-caption'),
-  btnDownloadQris: $('btn-download-qris'),
-  paymentConfirmBox: $('payment-confirm-box'),
-  inputPaymentNote: $('input-payment-note'),
-  btnConfirmOrderPaid: $('btn-confirm-order-paid'),
-  btnOrderWaCs: $('btn-order-wa-cs'),
   pricingOrdersCard: $('pricing-orders-card'),
   btnRefreshUserOrders: $('btn-refresh-user-orders'),
   userOrdersList: $('user-orders-list'),
@@ -2669,7 +2643,6 @@ function clearUserSessionLocal() {
   state.userSubscription = null;
   state.userMailboxes = [];
   state.userOrders = [];
-  state.activeOrder = null;
   state.twoFaCloud = [];
   state.twoFaFilter = 'all';
   try {
@@ -2918,14 +2891,40 @@ async function renderSavedTwoFaList() {
   const allEntries = getAllTwoFaEntries();
   els.twofaSavedCount.textContent = String(allEntries.length);
 
-  const visibleEntries =
+  if (els.twofaSearchWrap) {
+    const showSearch = allEntries.length >= 3;
+    els.twofaSearchWrap.classList.toggle('hidden', !showSearch);
+    if (!showSearch && state.twoFaSearchQuery) {
+      state.twoFaSearchQuery = '';
+      if (els.input2faSearch) els.input2faSearch.value = '';
+    }
+  }
+
+  let visibleEntries =
     state.twoFaFilter === 'cloud'
       ? allEntries.filter((item) => item.scope === 'cloud')
       : state.twoFaFilter === 'local'
         ? allEntries.filter((item) => item.scope === 'local')
         : allEntries;
 
+  const q = String(state.twoFaSearchQuery || '').trim().toLowerCase();
+  if (q) {
+    visibleEntries = visibleEntries.filter((item) => {
+      const label = String(item.label || '').toLowerCase();
+      return label.includes(q);
+    });
+  }
+
   if (visibleEntries.length === 0) {
+    if (q) {
+      els.twofaSavedList.innerHTML = `
+        <div class="state-panel" style="padding:24px 18px;">
+          <h3>Kunci Tidak Ditemukan</h3>
+          <p>Tidak ada kunci 2FA dengan nama <strong>"${escapeHtml(q)}"</strong>.</p>
+        </div>
+      `;
+      return;
+    }
     const emptyHint = state.userAuthenticated
       ? 'Tempel setup key di sebelah kiri lalu klik <strong>Simpan ke Semua Perangkat</strong> agar kode 6 digit langsung tersedia di semua perangkat.'
       : 'Tempel setup key di sebelah kiri lalu klik <strong>Simpan ke Perangkat</strong>, atau masuk akun publik untuk menyimpan ke semua perangkat.';
@@ -3402,7 +3401,6 @@ async function loadPublicPlans({ silent = true } = {}) {
 async function loadUserOrders({ silent = true } = {}) {
   if (!state.userAuthenticated) {
     state.userOrders = [];
-    state.activeOrder = null;
     renderPricingPage();
     return;
   }
@@ -3411,151 +3409,10 @@ async function loadUserOrders({ silent = true } = {}) {
     state.userOrders = Array.isArray(res.orders) ? res.orders : [];
     if (res.qrisConfig) state.qrisConfig = res.qrisConfig;
     if (res.subscription) state.userSubscription = res.subscription;
-
-    if (state.activeOrder) {
-      state.activeOrder = state.userOrders.find((o) => o.id === state.activeOrder.id) || null;
-    }
-    if (!state.activeOrder) {
-      state.activeOrder =
-        state.userOrders.find((o) => o.status === 'pending' || o.status === 'waiting_confirmation') || null;
-    }
     renderPricingPage();
     renderUserMailboxStrip();
   } catch (err) {
     if (!silent) showToast(`Gagal memuat riwayat pesanan: ${err.message}`, 'error');
-  }
-}
-
-function selectCheckoutPlan(planCode, { scrollToCheckout = false } = {}) {
-  const code = planCode === 'ultra' ? 'ultra' : 'premium';
-  state.selectedOrderPlan = code;
-  if (state.activeOrder && state.activeOrder.planCode !== code && state.activeOrder.status !== 'pending') {
-    state.activeOrder = null;
-  }
-
-  if (els.optOrderPremium) {
-    const isPrem = code === 'premium';
-    els.optOrderPremium.classList.toggle('is-active', isPrem);
-    els.optOrderPremium.setAttribute('aria-checked', String(isPrem));
-  }
-  if (els.optOrderUltra) {
-    const isUltra = code === 'ultra';
-    els.optOrderUltra.classList.toggle('is-active', isUltra);
-    els.optOrderUltra.setAttribute('aria-checked', String(isUltra));
-  }
-  if (els.checkoutCustomDomainBox) {
-    els.checkoutCustomDomainBox.classList.toggle('hidden', code !== 'ultra');
-  }
-  if (els.checkoutTotalPrice) {
-    els.checkoutTotalPrice.textContent = code === 'ultra' ? 'Rp 499.000' : 'Rp 49.000';
-  }
-  if (els.orderFormError) {
-    els.orderFormError.classList.add('hidden');
-  }
-
-  renderPaymentPanel();
-  if (scrollToCheckout) {
-    const sec = $('pricing-checkout-section');
-    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    if (code === 'ultra' && els.inputOrderCustomDomain) {
-      setTimeout(() => els.inputOrderCustomDomain.focus(), 350);
-    }
-  }
-}
-
-function buildOrderWaLink(order) {
-  const waNum = String(state.qrisConfig?.waCs || '6285117120101').replace(/[^\d]/g, '') || '6285117120101';
-  const lines = [
-    'Halo Admin AMC Mail, saya ingin konfirmasi pembayaran langganan:',
-    `• Invoice: ${order.invoiceCode}`,
-    `• Akun: @${order.username}`,
-    `• Paket: ${order.planName}`,
-    `• Nominal: ${formatRupiah(order.amountIdr)}`,
-  ];
-  if (order.customDomain) {
-    const modeLabel = order.customDomainMode === 'own_domain' ? 'Pakai Domain Sendiri' : 'Bantu Beli & Setup AMC';
-    lines.push(`• Custom Domain: ${order.customDomain} (${modeLabel})`);
-  }
-  if (order.paymentNote) lines.push(`• Catatan Transfer: ${order.paymentNote}`);
-  lines.push('Mohon dibantu aktivasi paketnya. Terima kasih!');
-  return `https://wa.me/${waNum}?text=${encodeURIComponent(lines.join('\n'))}`;
-}
-
-function renderPaymentPanel() {
-  if (!els.paymentQrisImg) return;
-  const order = state.activeOrder;
-  const planCode = order ? order.planCode : state.selectedOrderPlan;
-  const isUltra = planCode === 'ultra';
-  const amount = order ? order.amountIdr : isUltra ? 499000 : 49000;
-  const planLabel = order
-    ? `${order.planName} (${order.durationDays} Hari)`
-    : isUltra
-      ? 'AMC Mail Ultra Custom Domain (1 Tahun)'
-      : 'AMC Mail Premium (30 Hari)';
-
-  const qrisUrl = isUltra
-    ? state.qrisConfig?.ultraQrisUrl || '/assets/qris-amc.png'
-    : state.qrisConfig?.premiumQrisUrl || '/assets/qris-amc.png';
-  const isExact = isUltra
-    ? Boolean(state.qrisConfig?.ultraQrisIsExact)
-    : Boolean(state.qrisConfig?.premiumQrisIsExact);
-
-  els.payMetaPlan.textContent = planLabel;
-  els.payMetaAmount.textContent = formatRupiah(amount);
-  els.btnCopyPayAmount.dataset.copyAmount = String(amount);
-
-  if (order) {
-    const st = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending;
-    els.paymentInvoiceStatus.className = `badge ${st.cls}`;
-    els.paymentInvoiceStatus.textContent = st.label;
-    els.paymentCardTitle.textContent = `Invoice ${order.invoiceCode}`;
-    els.paymentCardSub.textContent =
-      order.status === 'approved'
-        ? 'Pesanan ini telah disetujui dan paket sudah aktif di akun Anda!'
-        : order.status === 'waiting_confirmation'
-          ? 'Konfirmasi pembayaran Anda sudah diterima. Admin AMC sedang memverifikasi & mengaktifkan paket.'
-          : 'Scan QRIS di bawah, lalu klik "Saya Sudah Bayar" atau konfirmasi langsung ke WhatsApp CS.';
-
-    els.payMetaInvoiceRow.classList.remove('hidden');
-    els.payMetaInvoice.textContent = order.invoiceCode;
-
-    if (order.customDomain) {
-      els.payMetaDomainRow.classList.remove('hidden');
-      els.payMetaDomain.textContent = order.customDomain;
-    } else {
-      els.payMetaDomainRow.classList.add('hidden');
-    }
-
-    const canConfirm = order.status === 'pending' || order.status === 'waiting_confirmation';
-    els.paymentConfirmBox.classList.toggle('hidden', !canConfirm);
-    if (els.btnConfirmOrderPaid) {
-      els.btnConfirmOrderPaid.textContent =
-        order.status === 'waiting_confirmation'
-          ? 'Perbarui Catatan Pembayaran'
-          : 'Saya Sudah Bayar (Kirim Verifikasi)';
-    }
-    if (els.btnOrderWaCs) {
-      els.btnOrderWaCs.href = buildOrderWaLink(order);
-    }
-  } else {
-    els.paymentInvoiceStatus.className = 'badge badge-brand';
-    els.paymentInvoiceStatus.textContent = 'Pratinjau QRIS';
-    els.paymentCardTitle.textContent = 'Pembayaran QRIS Instan';
-    els.paymentCardSub.textContent = 'Buat invoice terlebih dahulu di sebelah kiri agar pesanan tercatat di akun & antrean aktivasi Admin.';
-    els.payMetaInvoiceRow.classList.add('hidden');
-    els.payMetaDomainRow.classList.add('hidden');
-    els.paymentConfirmBox.classList.add('hidden');
-  }
-
-  els.paymentQrisImg.src = qrisUrl;
-  if (els.btnDownloadQris) {
-    els.btnDownloadQris.href = qrisUrl;
-    els.btnDownloadQris.download = isUltra ? 'QRIS-AMC-Mail-Ultra-499k.png' : 'QRIS-AMC-Mail-Premium-49k.png';
-  }
-  if (els.paymentQrisCaption) {
-    els.paymentQrisCaption.innerHTML = isExact
-      ? `<strong>QRIS Nominal Otomatis (${formatRupiah(amount)})</strong> — langsung scan tanpa perlu mengetik nominal manual.`
-      : `Scan QRIS AMC di atas menggunakan e-wallet/m-banking lalu masukkan nominal <strong>${formatRupiah(amount)}</strong>.`;
   }
 }
 
@@ -3568,9 +3425,10 @@ function renderUserOrdersList() {
   els.userOrdersList.innerHTML = orders
     .map((o) => {
       const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.pending;
-      const isSelected = state.activeOrder && state.activeOrder.id === o.id;
+      const checkoutUrl = `/checkout?order=${encodeURIComponent(o.id)}`;
+      const isPayable = o.status === 'pending' || o.status === 'waiting_confirmation';
       return `
-        <div class="user-order-row ${isSelected ? 'is-selected' : ''}">
+        <div class="user-order-row">
           <div class="user-order-info">
             <div class="user-order-head">
               <strong class="mono">${escapeHtml(o.invoiceCode)}</strong>
@@ -3586,9 +3444,9 @@ function renderUserOrdersList() {
           </div>
           <div class="user-order-actions">
             ${
-              o.status === 'pending' || o.status === 'waiting_confirmation'
-                ? `<button type="button" class="btn btn-primary btn-sm" data-user-order-view="${escapeHtml(o.id)}">Lihat QRIS</button>`
-                : ''
+              isPayable
+                ? `<a href="${checkoutUrl}" class="btn btn-primary btn-sm">Lanjut Bayar / QRIS &rarr;</a>`
+                : `<a href="${checkoutUrl}" class="btn btn-soft btn-sm">Lihat Invoice</a>`
             }
             ${
               o.status === 'pending'
@@ -3659,100 +3517,7 @@ function renderPricingPage() {
     }
   }
 
-  renderPaymentPanel();
   renderUserOrdersList();
-}
-
-async function submitSubscriptionOrder(e) {
-  if (e) e.preventDefault();
-  if (els.orderFormError) els.orderFormError.classList.add('hidden');
-
-  if (!state.userAuthenticated) {
-    openUserAuthModal({
-      tab: 'register',
-      postAuthAction: () => submitSubscriptionOrder(null),
-    });
-    showToast('Daftar atau masuk akun terlebih dahulu agar paket langsung aktif di akun Anda.');
-    return;
-  }
-
-  const planCode = state.selectedOrderPlan === 'ultra' ? 'ultra' : 'premium';
-  const customDomain = String(els.inputOrderCustomDomain?.value || '').trim().toLowerCase();
-  const modeChecked = document.querySelector('input[name="order-domain-mode"]:checked');
-  const customDomainMode = modeChecked ? modeChecked.value : 'buy_and_setup';
-  const whatsapp = String(els.inputOrderWhatsapp?.value || '').trim();
-  const notes = String(els.inputOrderNotes?.value || '').trim();
-
-  if (planCode === 'ultra' && !customDomain) {
-    if (els.orderFormError) {
-      els.orderFormError.textContent = 'Masukkan nama Custom Domain yang diinginkan (mis. bisnisku.com atau toko.co.id).';
-      els.orderFormError.classList.remove('hidden');
-    }
-    els.inputOrderCustomDomain?.focus();
-    return;
-  }
-
-  if (els.btnSubmitOrder) {
-    els.btnSubmitOrder.disabled = true;
-    els.btnSubmitOrder.textContent = 'Membuat Invoice...';
-  }
-
-  try {
-    const res = await apiFetch('/api/user/orders', {
-      method: 'POST',
-      user: true,
-      body: JSON.stringify({ planCode, customDomain, customDomainMode, whatsapp, notes }),
-    });
-    state.activeOrder = res.order;
-    state.userOrders = res.orders || [];
-    if (res.qrisConfig) state.qrisConfig = res.qrisConfig;
-    renderPricingPage();
-    spawnSkySparkles(els.btnSubmitOrder, 6, 'sky');
-    showToast(`Invoice ${res.order.invoiceCode} dibuat! Silakan scan QRIS untuk menyelesaikan pembayaran.`, 'success');
-    $('checkout-payment-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } catch (err) {
-    if (els.orderFormError) {
-      els.orderFormError.textContent = err.message;
-      els.orderFormError.classList.remove('hidden');
-    }
-    showToast(err.message, 'error');
-  } finally {
-    if (els.btnSubmitOrder) {
-      els.btnSubmitOrder.disabled = false;
-      els.btnSubmitOrder.textContent = 'Buat Invoice & Tampilkan QRIS';
-    }
-  }
-}
-
-async function confirmActiveOrderPaid() {
-  if (!state.activeOrder || !state.userAuthenticated) return;
-  const note = String(els.inputPaymentNote?.value || '').trim();
-  const wa = String(els.inputOrderWhatsapp?.value || '').trim();
-
-  if (els.btnConfirmOrderPaid) {
-    els.btnConfirmOrderPaid.disabled = true;
-    els.btnConfirmOrderPaid.textContent = 'Mengirim Konfirmasi...';
-  }
-
-  try {
-    const res = await apiFetch(`/api/user/orders/${encodeURIComponent(state.activeOrder.id)}/confirm`, {
-      method: 'POST',
-      user: true,
-      body: JSON.stringify({ paymentNote: note, whatsapp: wa }),
-    });
-    state.activeOrder = res.order;
-    state.userOrders = res.orders || state.userOrders;
-    renderPricingPage();
-    spawnSkySparkles(els.btnConfirmOrderPaid, 6, 'mint');
-    showToast('Konfirmasi pembayaran terkirim! Admin AMC segera memverifikasi & mengaktifkan paket Anda.', 'success');
-  } catch (err) {
-    showToast(`Gagal mengirim konfirmasi: ${err.message}`, 'error');
-  } finally {
-    if (els.btnConfirmOrderPaid) {
-      els.btnConfirmOrderPaid.disabled = false;
-      els.btnConfirmOrderPaid.textContent = 'Perbarui Catatan Pembayaran';
-    }
-  }
 }
 
 async function cancelUserOrder(orderId) {
@@ -3769,7 +3534,6 @@ async function cancelUserOrder(orderId) {
       user: true,
     });
     state.userOrders = res.orders || [];
-    if (state.activeOrder && state.activeOrder.id === orderId) state.activeOrder = null;
     renderPricingPage();
     showToast('Pesanan dibatalkan.');
   } catch (err) {
@@ -4246,29 +4010,31 @@ async function loadAdminSubscriptions({ silent = false } = {}) {
 function syncAdminQrisFormUI() {
   const d = state.adminQrisDraft || state.qrisConfig;
   if (!d) return;
-  if (els.adminQrisPremiumPreview) els.adminQrisPremiumPreview.src = d.premiumQrisUrl || '/assets/qris-amc.png';
-  if (els.adminQrisUltraPreview) els.adminQrisUltraPreview.src = d.ultraQrisUrl || '/assets/qris-amc.png';
+  const premUrl = d.premiumQrisUrl || '/assets/qris-premium-49k.png';
+  const ultraUrl = d.ultraQrisUrl || '/assets/qris-ultra-499k.png';
+  if (els.adminQrisPremiumPreview) els.adminQrisPremiumPreview.src = premUrl;
+  if (els.adminQrisUltraPreview) els.adminQrisUltraPreview.src = ultraUrl;
   if (els.checkQrisPremiumExact) els.checkQrisPremiumExact.checked = Boolean(d.premiumQrisIsExact);
   if (els.checkQrisUltraExact) els.checkQrisUltraExact.checked = Boolean(d.ultraQrisIsExact);
   if (els.inputAdminWaCs) els.inputAdminWaCs.value = d.waCs || '6285117120101';
 
   if (els.adminQrisPremiumBadge) {
-    const isCustom = d.premiumQrisUrl && d.premiumQrisUrl !== '/assets/qris-amc.png';
-    els.adminQrisPremiumBadge.textContent = isCustom
-      ? d.premiumQrisIsExact
-        ? 'QRIS Khusus 49k (Otomatis)'
-        : 'QRIS Khusus Terpasang'
-      : 'QRIS Default AMC';
-    els.adminQrisPremiumBadge.className = `badge ${isCustom ? 'badge-otp' : 'badge-brand'}`;
+    const isUploaded = premUrl.startsWith('data:');
+    els.adminQrisPremiumBadge.textContent = d.premiumQrisIsExact
+      ? isUploaded
+        ? 'QRIS Upload 49k (Otomatis)'
+        : 'Nominal Otomatis 49k'
+      : 'QRIS Manual';
+    els.adminQrisPremiumBadge.className = `badge ${d.premiumQrisIsExact ? 'badge-otp' : 'badge-brand'}`;
   }
   if (els.adminQrisUltraBadge) {
-    const isCustom = d.ultraQrisUrl && d.ultraQrisUrl !== '/assets/qris-amc.png';
-    els.adminQrisUltraBadge.textContent = isCustom
-      ? d.ultraQrisIsExact
-        ? 'QRIS Khusus 499k (Otomatis)'
-        : 'QRIS Khusus Terpasang'
-      : 'QRIS Default AMC';
-    els.adminQrisUltraBadge.className = `badge ${isCustom ? 'badge-otp' : 'badge-brand'}`;
+    const isUploaded = ultraUrl.startsWith('data:');
+    els.adminQrisUltraBadge.textContent = d.ultraQrisIsExact
+      ? isUploaded
+        ? 'QRIS Upload 499k (Otomatis)'
+        : 'Nominal Otomatis 499k'
+      : 'QRIS Manual';
+    els.adminQrisUltraBadge.className = `badge ${d.ultraQrisIsExact ? 'badge-otp' : 'badge-brand'}`;
   }
 }
 
@@ -4524,9 +4290,9 @@ async function submitAdminQrisForm(e) {
   }
   try {
     const payload = {
-      premiumQrisUrl: state.adminQrisDraft.premiumQrisUrl || '/assets/qris-amc.png',
+      premiumQrisUrl: state.adminQrisDraft.premiumQrisUrl || '/assets/qris-premium-49k.png',
       premiumQrisIsExact: Boolean(els.checkQrisPremiumExact?.checked),
-      ultraQrisUrl: state.adminQrisDraft.ultraQrisUrl || '/assets/qris-amc.png',
+      ultraQrisUrl: state.adminQrisDraft.ultraQrisUrl || '/assets/qris-ultra-499k.png',
       ultraQrisIsExact: Boolean(els.checkQrisUltraExact?.checked),
       waCs: String(els.inputAdminWaCs?.value || '6285117120101').trim(),
     };
@@ -4538,7 +4304,6 @@ async function submitAdminQrisForm(e) {
     state.qrisConfig = res.qrisConfig;
     state.adminQrisDraft = { ...res.qrisConfig };
     syncAdminQrisFormUI();
-    renderPaymentPanel();
     showToast('Pengaturan QRIS otomatis & WhatsApp CS disimpan!', 'success');
   } catch (err) {
     showToast(`Gagal menyimpan QRIS: ${err.message}`, 'error');
@@ -6244,7 +6009,15 @@ function bindEvents() {
     });
   }
 
-  /* Subscription Pricing, Checkout & QRIS Payment Events */
+  /* 2FA Saved Keys Search Input */
+  if (els.input2faSearch) {
+    els.input2faSearch.addEventListener('input', () => {
+      state.twoFaSearchQuery = els.input2faSearch.value.trim();
+      renderSavedTwoFaList();
+    });
+  }
+
+  /* Subscription Pricing & Order History Events */
   if (els.pricingAccountActions) {
     els.pricingAccountActions.addEventListener('click', (e) => {
       if (e.target.closest('#btn-pricing-login')) {
@@ -6263,37 +6036,6 @@ function bindEvents() {
       }
     });
   }
-  document.querySelectorAll('[data-select-order-plan]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectCheckoutPlan(btn.dataset.selectOrderPlan, { scrollToCheckout: true });
-    });
-  });
-  document.querySelectorAll('[data-order-plan]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      selectCheckoutPlan(btn.dataset.orderPlan, { scrollToCheckout: false });
-    });
-  });
-  if (els.inputOrderCustomDomain) {
-    els.inputOrderCustomDomain.addEventListener('input', () => {
-      if (els.orderFormError) els.orderFormError.classList.add('hidden');
-    });
-  }
-  if (els.subscriptionOrderForm) {
-    els.subscriptionOrderForm.addEventListener('submit', submitSubscriptionOrder);
-  }
-  if (els.btnCopyPayAmount) {
-    els.btnCopyPayAmount.addEventListener('click', () => {
-      const amount = state.activeOrder
-        ? Number(state.activeOrder.amountIdr || 0)
-        : state.checkoutPlan === 'ultra'
-          ? 499000
-          : 49000;
-      copyText(String(amount), `Nominal ${formatRupiah(amount)} disalin`, els.btnCopyPayAmount);
-    });
-  }
-  if (els.btnConfirmOrderPaid) {
-    els.btnConfirmOrderPaid.addEventListener('click', confirmActiveOrderPaid);
-  }
   if (els.btnRefreshUserOrders) {
     els.btnRefreshUserOrders.addEventListener('click', () => {
       runRefreshWithAnim(els.btnRefreshUserOrders, () => loadUserOrders({ silent: false }));
@@ -6301,17 +6043,6 @@ function bindEvents() {
   }
   if (els.userOrdersList) {
     els.userOrdersList.addEventListener('click', (e) => {
-      const viewBtn = e.target.closest('[data-user-order-view]');
-      if (viewBtn) {
-        const ord = (state.userOrders || []).find((o) => o.id === viewBtn.dataset.userOrderView);
-        if (ord) {
-          state.activeOrder = ord;
-          state.checkoutPlan = ord.planCode === 'ultra' ? 'ultra' : 'premium';
-          renderPricingPage();
-          els.paymentQrisImg?.closest('.payment-qris-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-        return;
-      }
       const cancelBtn = e.target.closest('[data-user-order-cancel]');
       if (cancelBtn) {
         cancelUserOrder(cancelBtn.dataset.userOrderCancel);
@@ -6382,18 +6113,18 @@ function bindEvents() {
   }
   if (els.btnResetQrisPremium) {
     els.btnResetQrisPremium.addEventListener('click', () => {
-      state.adminQrisDraft.premiumQrisUrl = '/assets/qris-amc.png';
-      state.adminQrisDraft.premiumQrisIsExact = false;
+      state.adminQrisDraft.premiumQrisUrl = '/assets/qris-premium-49k.png';
+      state.adminQrisDraft.premiumQrisIsExact = true;
       syncAdminQrisFormUI();
-      showToast('QRIS 49k dikembalikan ke QRIS AMC default. Klik Simpan untuk menerapkan.');
+      showToast('QRIS 49k dikembalikan ke QRIS nominal otomatis bawaan. Klik Simpan untuk menerapkan.');
     });
   }
   if (els.btnResetQrisUltra) {
     els.btnResetQrisUltra.addEventListener('click', () => {
-      state.adminQrisDraft.ultraQrisUrl = '/assets/qris-amc.png';
-      state.adminQrisDraft.ultraQrisIsExact = false;
+      state.adminQrisDraft.ultraQrisUrl = '/assets/qris-ultra-499k.png';
+      state.adminQrisDraft.ultraQrisIsExact = true;
       syncAdminQrisFormUI();
-      showToast('QRIS 499k dikembalikan ke QRIS AMC default. Klik Simpan untuk menerapkan.');
+      showToast('QRIS 499k dikembalikan ke QRIS nominal otomatis bawaan. Klik Simpan untuk menerapkan.');
     });
   }
   if (els.checkQrisPremiumExact) {
@@ -7591,7 +7322,6 @@ async function init() {
   } catch {}
 
   bindEvents();
-  selectCheckoutPlan('premium');
 
   if (shareParam) {
     loadSharedTwoFaFromUrl(shareParam);
