@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>AMC Mail | Al Muthi Creative</title>
-  <meta name="description" content="AMC Mail: layanan kotak masuk email multi-domain, generator kode 2FA TOTP, dan Microsoft Inbox Reader Al Muthi Creative.">
+  <meta name="description" content="AMC Mail: layanan kotak masuk email multi-domain, paket langganan & custom domain, serta generator kode 2FA TOTP dengan Scan QR Al Muthi Creative.">
   <meta name="author" content="Al Muthi Creative">
   <meta name="theme-color" content="#38bdf8">
 
@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/css/style.css?v=20261212d">
+  <link rel="stylesheet" href="/css/style.css?v=20261212f">
   <link rel="stylesheet" href="/css/amc-seasonal.css?v=20261212b">
 </head>
 <body>
@@ -125,7 +125,15 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
             <span>Kelola Domain</span>
           </span>
-          <span class="sidebar-count" id="admin-side-domains">6</span>
+          <span class="sidebar-count" id="admin-side-domains">10</span>
+        </button>
+
+        <button type="button" class="sidebar-link" data-admin-view="subscriptions" id="admin-nav-subscriptions">
+          <span class="sidebar-link-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
+            <span>Langganan &amp; Order</span>
+          </span>
+          <span class="sidebar-count" id="admin-side-orders">0</span>
         </button>
 
         <button type="button" class="sidebar-link" data-admin-view="settings" id="admin-nav-settings">
@@ -152,10 +160,10 @@
           </span>
         </button>
 
-        <button type="button" class="sidebar-link" data-admin-view="tool-msmail" id="admin-nav-msmail">
+        <button type="button" class="sidebar-link" data-admin-view="tool-pricing" id="admin-nav-pricing">
           <span class="sidebar-link-left">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"></rect><rect x="13" y="3" width="8" height="8" rx="1"></rect><rect x="3" y="13" width="8" height="8" rx="1"></rect><rect x="13" y="13" width="8" height="8" rx="1"></rect></svg>
-            <span>Microsoft Reader</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
+            <span>Halaman Paket</span>
           </span>
         </button>
 
@@ -218,7 +226,7 @@
         </div>
       </a>
 
-      <!-- Segmented Sky Tool Navigation (Kotak Masuk | 2FA | Microsoft Reader) -->
+      <!-- Segmented Sky Tool Navigation (Kotak Masuk | 2FA | Langganan) -->
       <nav class="public-tool-nav" id="public-tool-nav" aria-label="Menu fitur utama">
         <span class="seg-blob-thumb" id="public-nav-blob" aria-hidden="true"></span>
         <a href="/" class="public-tool-link is-active" data-public-nav="inbox" id="nav-tool-inbox">
@@ -237,14 +245,11 @@
           <span>2FA</span>
         </a>
 
-        <a href="/mail-reader" class="public-tool-link" data-public-nav="msmail" id="nav-tool-msmail">
+        <a href="/langganan" class="public-tool-link" data-public-nav="pricing" id="nav-tool-pricing">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
-            <rect x="3" y="3" width="8" height="8" rx="1.2"></rect>
-            <rect x="13" y="3" width="8" height="8" rx="1.2"></rect>
-            <rect x="3" y="13" width="8" height="8" rx="1.2"></rect>
-            <rect x="13" y="13" width="8" height="8" rx="1.2"></rect>
+            <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
           </svg>
-          <span>Mail Reader</span>
+          <span>Langganan</span>
         </a>
       </nav>
 
@@ -254,7 +259,7 @@
           <span>AMC Order</span>
         </a>
 
-        <button type="button" class="header-user-btn" id="btn-open-user-auth" aria-label="Masuk Akun 2FA" title="Masuk atau daftar akun publik untuk sinkronisasi 2FA di semua perangkat">
+        <button type="button" class="header-user-btn" id="btn-open-user-auth" aria-label="Masuk Akun Publik" title="Masuk atau daftar akun publik untuk buat email, sinkronisasi 2FA, &amp; langganan">
           <span class="header-user-dot hidden" id="header-user-dot" aria-hidden="true"></span>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
@@ -778,6 +783,13 @@
                 </select>
               </div>
               <div class="form-field">
+                <label for="select-new-domain-tier">Paket akses domain</label>
+                <select id="select-new-domain-tier" class="select-input" data-dd-kind="type" data-dd-title="Tier Paket Domain">
+                  <option value="premium">Premium &amp; Ultra (Rp 49.000+)</option>
+                  <option value="free">Gratis (Free — semua akun)</option>
+                </select>
+              </div>
+              <div class="form-field">
                 <label for="input-new-domain-notes">Catatan registrar atau akses</label>
                 <input type="text" id="input-new-domain-notes" class="text-input" placeholder="Opsional: lokasi registrar atau catatan akses">
               </div>
@@ -792,7 +804,7 @@
               <span class="step-badge" aria-hidden="true">2</span>
               <div>
                 <h2>Daftar Domain AMC</h2>
-                <p class="card-sub">Kelola status, catatan registrar, dan domain default untuk pembuatan email.</p>
+                <p class="card-sub">Kelola status, tier paket (Gratis / Premium / Custom), catatan registrar, dan domain default.</p>
               </div>
             </div>
           </div>
@@ -802,6 +814,7 @@
               <thead>
                 <tr>
                   <th>Domain</th>
+                  <th>Paket</th>
                   <th>Status</th>
                   <th>Pesan</th>
                   <th>Catatan</th>
@@ -831,6 +844,153 @@
               <li><strong>Opsi 4 — Server SMTP Kustom (SMTPS TLS Port 465 / STARTTLS 587)</strong>: Masukkan host, port, username, dan password/token SMTP (termasuk Cloudflare SMTP <code>smtp.mx.cloudflare.net:465</code>, Brevo SMTP, Zoho, atau Mailgun).</li>
             </ol>
           </details>
+        </div>
+      </section>
+
+      <!-- Admin View 3B: Langganan, Antrean Order, Custom Domain & Pengaturan QRIS -->
+      <section id="admin-view-subscriptions" class="admin-view-section hidden">
+        <div class="admin-sub-stats" id="admin-sub-stats">
+          <div class="admin-sub-stat">
+            <span class="admin-sub-stat-label">Order Menunggu</span>
+            <strong id="admin-stat-pending-orders">0</strong>
+          </div>
+          <div class="admin-sub-stat">
+            <span class="admin-sub-stat-label">Total Akun Publik</span>
+            <strong id="admin-stat-total-users">0</strong>
+          </div>
+          <div class="admin-sub-stat">
+            <span class="admin-sub-stat-label">Premium Aktif (49k)</span>
+            <strong id="admin-stat-premium-users">0</strong>
+          </div>
+          <div class="admin-sub-stat">
+            <span class="admin-sub-stat-label">Ultra Custom (499k)</span>
+            <strong id="admin-stat-ultra-users">0</strong>
+          </div>
+        </div>
+
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">1</span>
+              <div>
+                <h2>Antrean Pesanan Langganan &amp; Custom Domain</h2>
+                <p class="card-sub">Klik <strong>Approve &amp; Aktifkan</strong> setelah pembayaran QRIS diterima. Untuk paket Ultra (499k), custom domain otomatis terdaftar eksklusif ke akun pembeli.</p>
+              </div>
+            </div>
+            <button type="button" class="btn btn-soft btn-sm btn-refresh-anim" id="btn-admin-refresh-subs">
+              <svg class="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <polyline points="1 20 1 14 7 14"></polyline>
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+              </svg>
+              <span>Segarkan</span>
+            </button>
+          </div>
+
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Invoice &amp; Waktu</th>
+                  <th>Akun &amp; WA</th>
+                  <th>Paket &amp; Nominal</th>
+                  <th>Custom Domain / Catatan</th>
+                  <th>Status</th>
+                  <th style="text-align:right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-orders-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <form class="admin-card" id="admin-qris-form">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">2</span>
+              <div>
+                <h2>Pengaturan QRIS Otomatis per Paket &amp; WhatsApp CS</h2>
+                <p class="card-sub">Upload QRIS nominal otomatis Rp 49.000 (Premium) dan Rp 499.000 (Ultra Custom Domain) kapan saja. Tanpa upload, sistem memakai QRIS default AMC.</p>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-admin-save-qris">Simpan Pengaturan QRIS</button>
+          </div>
+
+          <div class="admin-qris-grid">
+            <div class="admin-qris-slot">
+              <div class="admin-qris-slot-head">
+                <strong>QRIS Premium (Rp 49.000 / bln)</strong>
+                <span class="badge badge-brand" id="admin-qris-premium-badge">QRIS Default AMC</span>
+              </div>
+              <div class="admin-qris-preview-box">
+                <img id="admin-qris-premium-preview" src="/assets/qris-amc.png" alt="Preview QRIS Premium 49k">
+              </div>
+              <div class="admin-qris-controls">
+                <label class="btn btn-soft btn-sm admin-qris-upload-btn">
+                  <input type="file" id="input-admin-qris-premium" accept="image/*" hidden>
+                  <span>Upload QRIS 49k</span>
+                </label>
+                <button type="button" class="btn btn-sm" id="btn-reset-qris-premium">Reset Default</button>
+              </div>
+              <label class="user-auth-checkbox">
+                <input type="checkbox" id="check-qris-premium-exact">
+                <span>QRIS sudah memiliki nominal otomatis Rp 49.000 (pembeli cukup scan tanpa ketik nominal)</span>
+              </label>
+            </div>
+
+            <div class="admin-qris-slot">
+              <div class="admin-qris-slot-head">
+                <strong>QRIS Ultra Custom Domain (Rp 499.000 / thn)</strong>
+                <span class="badge badge-brand" id="admin-qris-ultra-badge">QRIS Default AMC</span>
+              </div>
+              <div class="admin-qris-preview-box">
+                <img id="admin-qris-ultra-preview" src="/assets/qris-amc.png" alt="Preview QRIS Ultra 499k">
+              </div>
+              <div class="admin-qris-controls">
+                <label class="btn btn-soft btn-sm admin-qris-upload-btn">
+                  <input type="file" id="input-admin-qris-ultra" accept="image/*" hidden>
+                  <span>Upload QRIS 499k</span>
+                </label>
+                <button type="button" class="btn btn-sm" id="btn-reset-qris-ultra">Reset Default</button>
+              </div>
+              <label class="user-auth-checkbox">
+                <input type="checkbox" id="check-qris-ultra-exact">
+                <span>QRIS sudah memiliki nominal otomatis Rp 499.000 (pembeli cukup scan tanpa ketik nominal)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="form-field" style="max-width:420px;margin-top:4px;">
+            <label for="input-admin-wa-cs">Nomor WhatsApp CS Konfirmasi (format internasional tanpa +)</label>
+            <input type="text" id="input-admin-wa-cs" class="text-input mono" value="6285117120101" placeholder="6285117120101">
+          </div>
+        </form>
+
+        <div class="admin-card">
+          <div class="admin-card-head">
+            <div class="card-head-with-step">
+              <span class="step-badge" aria-hidden="true">3</span>
+              <div>
+                <h2>Daftar Akun Publik &amp; Kelola Paket Manual</h2>
+                <p class="card-sub">Pantau kuota bulanan akun publik dan ubah paket (Free / Premium / Ultra Custom Domain) secara langsung kapan saja.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Akun</th>
+                  <th>Paket Aktif</th>
+                  <th>Kuota Bulan Ini</th>
+                  <th>Custom Domain</th>
+                  <th style="text-align:right;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
 
@@ -1022,7 +1182,7 @@
       </section>
     </div>
 
-    <!-- Full-Viewport Public & Utility Shell (Kotak Masuk | 2FA | Microsoft Mail Reader) -->
+    <!-- Full-Viewport Public & Utility Shell (Kotak Masuk | 2FA | Langganan) -->
     <div id="public-viewer-shell" class="public-shell">
       <div class="admin-reader-banner hidden" id="admin-reader-banner">
         <span>Anda membuka fitur ini dalam <strong>Mode Admin</strong>.</span>
@@ -1032,13 +1192,13 @@
         </div>
       </div>
 
-      <!-- PUBLIC TOOL 1: KOTAK MASUK AMC (UNIFIED INBOX, NO COUNTDOWN, FULL-SCREEN SPLIT DESKTOP) -->
+      <!-- PUBLIC TOOL 1: KOTAK MASUK AMC (UNIFIED INBOX + SELF-SERVICE EMAIL CREATION) -->
       <div id="tool-panel-inbox" class="public-tool-panel">
         <section class="desktop-welcome-card amc-lookup-bar" aria-labelledby="main-heading">
           <div class="lookup-copy">
             <h1 id="main-heading">Cek Kotak Masuk</h1>
             <p class="hero-subtitle" id="readonly-notice">
-              Masukkan alamat email dari Admin untuk membaca seluruh pesan masuk dan kode OTP dalam satu kotak masuk.
+              Masukkan alamat email terdaftar untuk membaca pesan &amp; kode OTP, atau masuk akun untuk membuat alamat email sendiri.
             </p>
           </div>
 
@@ -1050,7 +1210,7 @@
                   type="text"
                   id="input-username"
                   class="username-input"
-                  placeholder="contoh: info atau info@amc.web.id"
+                  placeholder="contoh: info atau info@simanis.biz.id"
                   autocomplete="off"
                   autocapitalize="off"
                   spellcheck="false"
@@ -1081,6 +1241,65 @@
             </form>
 
             <p class="builder-error hidden" id="builder-error" role="alert"></p>
+          </div>
+
+          <!-- Self-Service Public Account Email Creation & Quota Bar -->
+          <div class="user-mailbox-strip" id="user-mailbox-strip">
+            <!-- Guest Callout -->
+            <div class="user-mailbox-guest" id="user-mailbox-guest">
+              <div class="user-mailbox-guest-copy">
+                <span class="plan-pill is-free">Gratis 10 Email / Bulan</span>
+                <span>Daftar akun publik gratis untuk membuat alamat email sendiri di <strong>simanis.biz.id</strong>, <strong>zizi.web.id</strong>, <strong>bluebot.biz.id</strong>, &amp; <strong>almuthi.web.id</strong> — atau upgrade <strong>Premium 49k</strong> untuk semua domain!</span>
+              </div>
+              <div class="user-mailbox-guest-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-inbox-open-register">Daftar &amp; Buat Email</button>
+                <button type="button" class="btn btn-soft btn-sm" id="btn-inbox-view-plans">Lihat Paket</button>
+              </div>
+            </div>
+
+            <!-- Logged-In User Quick Create + Quota + My Mailboxes -->
+            <div class="user-mailbox-authed hidden" id="user-mailbox-authed">
+              <div class="user-mailbox-top">
+                <div class="user-mailbox-plan-row">
+                  <span class="plan-pill is-free" id="inbox-user-plan-pill">FREE</span>
+                  <span class="user-mailbox-quota-text" id="inbox-user-quota-text">Sisa 10/10 pembuatan email bulan ini</span>
+                </div>
+                <div class="user-mailbox-top-actions">
+                  <button type="button" class="btn btn-soft btn-sm" id="btn-inbox-upgrade-plan">Upgrade Paket</button>
+                </div>
+              </div>
+
+              <form class="user-create-mail-form" id="user-create-mail-form" novalidate>
+                <div class="builder-field">
+                  <label for="input-user-new-mb" class="builder-label">Buat Alamat Email Baru</label>
+                  <div class="user-new-mb-input-wrap">
+                    <input type="text" id="input-user-new-mb" class="username-input" placeholder="username baru..." autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64" required>
+                    <button type="button" class="btn btn-sm btn-random-user" id="btn-user-random-mb" title="Buat username acak">Acak</button>
+                  </div>
+                </div>
+
+                <span class="at-divider" aria-hidden="true">@</span>
+
+                <div class="builder-field">
+                  <label for="select-user-new-domain" class="builder-label">Pilih Domain</label>
+                  <select id="select-user-new-domain" class="domain-select" data-dd-kind="domain" data-dd-title="Pilih Domain Pembuatan Email"></select>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-create-user-mb" id="btn-user-create-mb">
+                  + Buat Email
+                </button>
+              </form>
+
+              <p class="builder-error hidden" id="user-create-mb-error" role="alert"></p>
+
+              <div class="user-my-mailboxes-wrap" id="user-my-mailboxes-wrap">
+                <div class="user-my-mailboxes-head">
+                  <span>Email Saya (<strong id="user-my-mailboxes-count">0</strong>)</span>
+                  <span class="user-my-mailboxes-hint">Klik alamat untuk langsung membuka inbox</span>
+                </div>
+                <div class="user-my-mailboxes-list" id="user-my-mailboxes-list"></div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -1179,7 +1398,7 @@
                 <div>
                   <h1 id="twofa-heading">Generator Kode 2FA (TOTP)</h1>
                   <p class="hero-subtitle">
-                    Tempel setup key Base32 atau tautan <code>otpauth://</code> untuk menghasilkan kode autentikasi 2 faktor 6 digit langsung di browser.
+                    Tempel setup key Base32, tautan <code>otpauth://</code>, atau <strong>Scan QR 2FA</strong> via kamera &amp; gambar untuk menghasilkan kode 6 digit langsung di browser.
                   </p>
                 </div>
                 <span class="badge badge-otp">Aktif Otomatis</span>
@@ -1213,6 +1432,18 @@
 
                 <div class="twofa-form-actions">
                   <button type="submit" class="btn btn-primary" id="btn-2fa-generate">Buat Kode 2FA</button>
+                  <button type="button" class="btn btn-soft btn-qr-scan" id="btn-2fa-scan-qr">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                      <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                      <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                      <path d="M14 14h3v3h-3z"></path>
+                      <path d="M20 14v3h-1"></path>
+                      <path d="M14 20h3"></path>
+                      <path d="M20 20h1"></path>
+                    </svg>
+                    <span>Scan QR</span>
+                  </button>
                   <button type="button" class="btn btn-soft" id="btn-2fa-save">Simpan ke Perangkat</button>
                   <button type="button" class="btn" id="btn-2fa-sample">Contoh Key</button>
                   <button type="button" class="btn" id="btn-2fa-clear">Bersihkan</button>
@@ -1325,338 +1556,272 @@
         </div>
       </div>
 
-      <!-- PUBLIC TOOL 3: MICROSOFT / OUTLOOK INBOX MAIL READER (/mail-reader) -->
-      <div id="tool-panel-msmail" class="public-tool-panel hidden">
-        <section class="desktop-welcome-card msmail-connect-bar" aria-labelledby="msmail-heading">
-          <div class="msmail-bar-top">
-            <div class="lookup-copy">
-              <h1 id="msmail-heading">Microsoft / Outlook Mail Reader</h1>
+      <!-- PUBLIC TOOL 3: HALAMAN PAKET LANGGANAN & ORDER PROFESIONAL (/langganan, /order) -->
+      <div id="tool-panel-pricing" class="public-tool-panel hidden">
+        <div class="pricing-page">
+          <!-- Hero & Active Account Summary -->
+          <section class="desktop-welcome-card pricing-hero" aria-labelledby="pricing-heading">
+            <div class="pricing-hero-copy">
+              <span class="badge badge-brand">Langganan Resmi AMC Mail</span>
+              <h1 id="pricing-heading">Pilih Paket AMC Mail Sesuai Kebutuhan Anda</h1>
               <p class="hero-subtitle">
-                Cukup masukkan <strong>Email &amp; Password</strong> untuk membuka Inbox dan Junk Email Outlook, Hotmail, Microsoft 365, atau IMAP tanpa wajib Refresh Token maupun Client ID.
+                Mulai gratis hingga 10 email per bulan, buka semua domain aktif website dengan <strong>Premium (Rp 49.000/bln)</strong>, atau miliki <strong>Custom Domain eksklusif</strong> (<code>.com</code>, <code>.co.id</code>, dll.) bersama <strong>Ultra (Rp 499.000/thn)</strong>.
               </p>
             </div>
 
-            <div class="msmail-top-actions">
-              <div class="ms-mode-nav" id="ms-mode-nav" role="tablist" aria-label="Metode Koneksi Microsoft Reader">
-                <span class="seg-blob-thumb" id="ms-mode-blob" aria-hidden="true"></span>
-                <button type="button" class="ms-mode-btn is-active" role="tab" aria-selected="true" data-ms-mode="login" id="tab-ms-mode-login">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
-                    <rect x="3" y="5" width="18" height="14" rx="3"></rect>
-                    <polyline points="3 7 12 13 21 7"></polyline>
-                  </svg>
-                  <span>Email &amp; Sandi</span>
-                </button>
-                <button type="button" class="ms-mode-btn" role="tab" aria-selected="false" data-ms-mode="device" id="tab-ms-mode-device">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
-                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-                    <polyline points="10 17 15 12 10 7"></polyline>
-                    <line x1="15" y1="12" x2="3" y2="12"></line>
-                  </svg>
-                  <span>Login Cepat MS</span>
-                </button>
-                <button type="button" class="ms-mode-btn" role="tab" aria-selected="false" data-ms-mode="combo" id="tab-ms-mode-combo">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
-                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
-                    <rect x="8" y="2" width="8" height="4" rx="1"></rect>
-                  </svg>
-                  <span>Combo</span>
-                </button>
+            <div class="pricing-account-card" id="pricing-account-card">
+              <div class="pricing-account-top">
+                <span class="plan-pill is-free" id="pricing-active-plan-pill">BELUM MASUK</span>
+                <span class="pricing-account-exp" id="pricing-active-plan-exp">Daftar akun gratis dalam 10 detik</span>
               </div>
+              <div class="pricing-account-quota" id="pricing-active-plan-quota">
+                Masuk akun untuk memantau kuota email bulanan &amp; melakukan pemesanan paket.
+              </div>
+              <div class="pricing-account-actions" id="pricing-account-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-pricing-login">Masuk / Daftar Gratis</button>
+              </div>
+            </div>
+          </section>
 
-              <button type="button" class="btn btn-sm btn-danger-outline hidden" id="btn-ms-disconnect">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" style="width:14px;height:14px;">
-                  <line x1="18" y1="6" x2="6" y2="18"></line>
-                  <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
-                <span>Putus Koneksi</span>
+          <!-- 3-Tier Professional Comparison Cards -->
+          <section class="pricing-tier-grid" aria-label="Pilihan Paket Langganan">
+            <!-- Tier 1: Free -->
+            <article class="pricing-card" data-plan-card="free">
+              <div class="pricing-card-head">
+                <span class="plan-pill is-free">Mulai Gratis</span>
+                <h2>Free Account</h2>
+                <p class="pricing-card-desc">Cocok untuk kebutuhan email harian &amp; penyimpanan 2FA lintas perangkat.</p>
+              </div>
+              <div class="pricing-price-row">
+                <strong class="pricing-price">Rp 0</strong>
+                <span class="pricing-period">/ selamanya</span>
+              </div>
+              <ul class="pricing-features">
+                <li><strong>Maks. 10 pembuatan email / bulan</strong> (reset otomatis tiap awal bulan)</li>
+                <li>Akses <strong>4 domain gratis</strong>: <code>simanis.biz.id</code>, <code>zizi.web.id</code>, <code>bluebot.biz.id</code>, <code>almuthi.web.id</code></li>
+                <li>Kotak masuk real-time &amp; deteksi kode OTP otomatis</li>
+                <li>Sinkronisasi 2FA lintas perangkat + Scan QR gratis</li>
+              </ul>
+              <button type="button" class="btn btn-soft pricing-card-cta" id="btn-choose-plan-free">
+                Daftar Akun Gratis
               </button>
-            </div>
-          </div>
+            </article>
 
-          <form class="msmail-connect-form" id="msmail-connect-form" novalidate>
-            <!-- MODE 1: SIMPLE EMAIL & PASSWORD (DEFAULT) -->
-            <div class="ms-mode-panel" id="ms-panel-login">
-              <div class="msmail-login-grid">
-                <div class="builder-field">
-                  <label for="input-ms-email" class="builder-label">Email Microsoft / Outlook / IMAP</label>
-                  <input
-                    type="text"
-                    inputmode="email"
-                    id="input-ms-email"
-                    class="username-input"
-                    placeholder="nama@outlook.com (bisa tempel email:sandi)"
-                    autocomplete="username"
-                    autocapitalize="off"
-                    spellcheck="false"
-                  >
-                </div>
-
-                <div class="builder-field">
-                  <div class="ms-label-row">
-                    <label for="input-ms-password" class="builder-label">Password / App Password</label>
-                    <button type="button" class="ms-adv-link" id="btn-ms-imap-toggle" aria-expanded="false">
-                      Server IMAP Kustom
-                    </button>
-                  </div>
-                  <div class="ms-pass-wrap">
-                    <input
-                      type="password"
-                      id="input-ms-password"
-                      class="username-input ms-pass-input"
-                      placeholder="Masukkan password akun email..."
-                      autocomplete="current-password"
-                    >
-                    <button
-                      type="button"
-                      class="ms-eye-btn"
-                      id="btn-ms-toggle-pass"
-                      aria-label="Tampilkan password"
-                      aria-pressed="false"
-                      title="Tampilkan / sembunyikan password"
-                    >
-                      <!-- Sleepy closed eye (hidden password) -->
-                      <svg class="eye-icon is-sleepy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M3 10.5c2.4 3.6 5.6 5.4 9 5.4s6.6-1.8 9-5.4"></path>
-                        <line x1="6.2" y1="14" x2="4.6" y2="16.6"></line>
-                        <line x1="12" y1="16" x2="12" y2="19"></line>
-                        <line x1="17.8" y1="14" x2="19.4" y2="16.6"></line>
-                      </svg>
-                      <!-- Awake sparkle eye (visible password) -->
-                      <svg class="eye-icon is-awake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"></path>
-                        <circle cx="12" cy="12" r="3.2" fill="currentColor"></circle>
-                        <circle cx="10.9" cy="10.9" r="1" fill="#ffffff" stroke="none"></circle>
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-
-                <button type="submit" class="btn btn-primary btn-open-main" id="btn-ms-connect">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" style="width:16px;height:16px;">
-                    <path d="M22 12h-6l-2 3h-4l-2-3H2"></path>
-                    <path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
-                  </svg>
-                  <span id="btn-ms-connect-label">Masuk &amp; Buka Inbox</span>
-                </button>
+            <!-- Tier 2: Premium 49k -->
+            <article class="pricing-card is-popular" data-plan-card="premium">
+              <div class="pricing-card-head">
+                <span class="plan-pill is-premium">Paling Populer</span>
+                <h2>AMC Mail Premium</h2>
+                <p class="pricing-card-desc">Kebebasan penuh membuat email tanpa batas di seluruh domain website AMC Mail.</p>
               </div>
-
-              <div class="ms-imap-adv-row hidden" id="ms-imap-adv-row">
-                <div class="builder-field">
-                  <label for="input-ms-imap-host" class="builder-label">Host Server IMAPS (Opsional)</label>
-                  <input
-                    type="text"
-                    id="input-ms-imap-host"
-                    class="username-input mono"
-                    placeholder="Otomatis (mis. outlook.office365.com / imap.domain.com)"
-                    autocomplete="off"
-                    spellcheck="false"
-                  >
-                </div>
-                <div class="builder-field ms-imap-port-field">
-                  <label for="input-ms-imap-port" class="builder-label">Port TLS</label>
-                  <input
-                    type="number"
-                    id="input-ms-imap-port"
-                    class="username-input mono"
-                    value="993"
-                    min="1"
-                    max="65535"
-                  >
-                </div>
+              <div class="pricing-price-row">
+                <strong class="pricing-price">Rp 49.000</strong>
+                <span class="pricing-period">/ bulan</span>
               </div>
-            </div>
+              <ul class="pricing-features">
+                <li><strong>Unlimited pembuatan alamat email</strong> tanpa kuota bulanan</li>
+                <li><strong>Akses SEMUA domain aktif</strong> di website AMC Mail (<span id="pricing-total-domains-label">10+</span> domain tersedia)</li>
+                <li>Otomatis mendapatkan akses domain baru yang ditambahkan AMC</li>
+                <li>Sinkronisasi 2FA lintas perangkat &amp; prioritas CS WhatsApp</li>
+              </ul>
+              <button type="button" class="btn btn-primary pricing-card-cta" data-select-order-plan="premium" id="btn-choose-plan-premium">
+                Order Premium — Rp 49.000
+              </button>
+            </article>
 
-            <!-- MODE 2: 1-CLICK OFFICIAL MICROSOFT LOGIN (FOR PERSONAL HOTMAIL/OUTLOOK & MFA) -->
-            <div class="ms-mode-panel hidden" id="ms-panel-device">
-              <div class="ms-device-card">
-                <div class="ms-device-info">
-                  <div class="ms-device-badge-row">
-                    <span class="ms-live-blob-dot" aria-hidden="true"></span>
-                    <strong id="ms-device-title">Login Resmi Microsoft Tanpa Token</strong>
-                  </div>
-                  <p id="ms-device-desc">
-                    Cocok untuk semua akun personal <code>@hotmail.com</code> / <code>@outlook.com</code> maupun akun dengan 2FA. Cukup salin kode di samping, masukkan Email &amp; Password Anda di halaman resmi Microsoft, dan kotak masuk akan terbuka otomatis.
-                  </p>
-                </div>
-
-                <div class="ms-device-controls">
-                  <div class="ms-device-code-pill hidden" id="ms-device-code-wrap">
-                    <span class="ms-device-code-caption">Kode Verifikasi</span>
-                    <strong class="ms-device-code-value mono" id="ms-device-code">--------</strong>
-                  </div>
-
-                  <div class="ms-device-btns">
-                    <button type="button" class="btn btn-soft btn-sm btn-copy-anim hidden" id="btn-ms-copy-device-code">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:15px;height:15px;">
-                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                      </svg>
-                      <svg class="amc-copy-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12"></polyline>
-                      </svg>
-                      <span data-copy-label>Salin Kode</span>
-                    </button>
-
-                    <button type="button" class="btn btn-primary btn-sm hidden" id="btn-ms-open-device-link">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true" style="width:15px;height:15px;">
-                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
-                        <polyline points="15 3 21 3 21 9"></polyline>
-                        <line x1="10" y1="14" x2="21" y2="3"></line>
-                      </svg>
-                      <span>Buka Login Microsoft</span>
-                    </button>
-
-                    <button type="button" class="btn btn-primary btn-sm btn-refresh-anim" id="btn-ms-start-device">
-                      <svg class="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" style="width:15px;height:15px;">
-                        <polyline points="23 4 23 10 17 10"></polyline>
-                        <polyline points="1 20 1 14 7 14"></polyline>
-                        <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                      </svg>
-                      <span id="btn-ms-start-device-label">Buat Kode Login Microsoft</span>
-                    </button>
-                  </div>
-                </div>
+            <!-- Tier 3: Ultra Custom Domain 499k -->
+            <article class="pricing-card is-ultra" data-plan-card="ultra">
+              <div class="pricing-card-head">
+                <span class="plan-pill is-ultra">Eksklusif · Custom Domain</span>
+                <h2>AMC Mail Ultra</h2>
+                <p class="pricing-card-desc">Branding profesional dengan domain pilihan Anda sendiri (<code>.com</code>, <code>.co.id</code>, dll.).</p>
               </div>
-            </div>
-
-            <!-- MODE 3: FLEXIBLE COMBO / OPTIONAL TOKEN PASTE -->
-            <div class="ms-mode-panel hidden" id="ms-panel-combo">
-              <div class="msmail-combo-row">
-                <div class="builder-field" style="flex:1;">
-                  <label for="input-ms-combo" class="builder-label">Tempel Combo Bebas (cukup <code>email:password</code> / <code>email|password</code>, atau sertakan <code>refresh_token</code> opsional)</label>
-                  <input
-                    type="text"
-                    id="input-ms-combo"
-                    class="username-input mono"
-                    placeholder="email@outlook.com:password123  atau  email|sandi|refresh_token"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                  >
-                </div>
-                <button type="submit" class="btn btn-primary btn-open-main" id="btn-ms-connect-combo">
-                  <span>Hubungkan &amp; Buka Inbox</span>
-                </button>
+              <div class="pricing-price-row">
+                <strong class="pricing-price">Rp 499.000</strong>
+                <span class="pricing-period">/ tahun</span>
               </div>
-            </div>
+              <ul class="pricing-features">
+                <li><strong>Semua fitur Premium</strong> (Unlimited email &amp; semua domain website)</li>
+                <li><strong>+ 1 Custom Domain Eksklusif</strong> (<code>.com</code>, <code>.co.id</code>, <code>.id</code>, <code>.net</code>, atau TLD apa pun)</li>
+                <li>Dibantu pendaftaran/setup Cloudflare Email Routing oleh tim AMC</li>
+                <li>Domain custom <strong>100% eksklusif</strong> hanya untuk akun Anda</li>
+              </ul>
+              <button type="button" class="btn btn-primary pricing-card-cta" data-select-order-plan="ultra" id="btn-choose-plan-ultra">
+                Order Ultra — Rp 499.000
+              </button>
+            </article>
+          </section>
 
-            <div class="msmail-detect-strip" id="ms-detect-strip">
-              <span class="ms-detect-item" id="ms-detect-email">Email: Siap diisi</span>
-              <span class="ms-detect-item" id="ms-detect-client">Metode: Email &amp; Password</span>
-              <span class="ms-detect-item hidden" id="ms-detect-token">OAuth Token: Opsional</span>
-              <span class="ms-detect-item is-privacy">Privasi: Sesi tab lokal, tidak disimpan di server</span>
-            </div>
-
-            <p class="builder-error hidden" id="msmail-error" role="alert"></p>
-          </form>
-        </section>
-
-        <!-- Full-Height Split-Pane Microsoft Inbox & Reader -->
-        <section class="mail-workspace is-unified-workspace" id="msmail-workspace" aria-label="Kotak Masuk Microsoft dan Pembaca Pesan">
-          <aside class="inbox-pane" aria-label="Daftar Pesan Microsoft">
-            <div class="inbox-pane-header">
-              <div class="inbox-title-row">
-                <div class="inbox-heading">
-                  <h2>Outlook</h2>
-                  <span class="inbox-heading-addr" id="msmail-active-label">Belum terhubung</span>
-                  <span class="unified-count-pill"><span id="msmail-count">0</span> pesan</span>
-                </div>
-
-                <div class="inbox-head-actions">
-                  <button type="button" class="btn btn-soft btn-sm btn-copy-anim hidden" id="btn-ms-copy-addr" title="Salin alamat email aktif">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="width:14px;height:14px;">
-                      <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                    </svg>
-                    <svg class="amc-copy-check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <polyline points="20 6 9 17 4 12"></polyline>
-                    </svg>
-                    <span data-copy-label>Salin</span>
-                  </button>
-
-                  <button type="button" class="btn btn-soft btn-sm btn-refresh-anim" id="btn-ms-refresh" disabled>
-                    <svg class="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" style="width:15px;height:15px;">
-                      <polyline points="23 4 23 10 17 10"></polyline>
-                      <polyline points="1 20 1 14 7 14"></polyline>
-                      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
-                    </svg>
-                    <span>Segarkan</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="msmail-controls-grid">
-                <select id="select-ms-folder" class="select-input" data-dd-kind="type" data-dd-title="Folder Microsoft" disabled>
-                  <option value="all_incoming">Semua Masuk (Inbox + Junk)</option>
-                  <option value="inbox">Inbox</option>
-                  <option value="junkemail">Junk Email (Spam)</option>
-                  <option value="sentitems">Sent Items</option>
-                  <option value="deleteditems">Deleted Items</option>
-                </select>
-
-                <div class="search-wrap">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <circle cx="11" cy="11" r="8"></circle>
-                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                  </svg>
-                  <input type="search" id="input-ms-search" class="search-input" aria-label="Cari pesan Microsoft" placeholder="Cari email / OTP..." autocomplete="off">
-                </div>
-              </div>
-            </div>
-
-            <div class="inbox-list" id="msmail-list" aria-live="polite">
-              <div class="state-panel">
-                <h3>Belum Ada Akun Terhubung</h3>
-                <p>Masukkan Email &amp; Password di atas lalu klik <strong>Masuk &amp; Buka Inbox</strong> untuk membaca pesan.</p>
-              </div>
-            </div>
-          </aside>
-
-          <div class="reader-pane" id="msmail-reader-pane" aria-live="polite">
-            <div class="msmail-guide-stage" id="msmail-empty">
-              <div class="msmail-guide-head">
-                <h3>Panduan Microsoft / Outlook Mail Reader</h3>
-                <p>Buka email masuk dan kode OTP dari Outlook, Hotmail, Microsoft 365, maupun server IMAP cukup dengan Email &amp; Password.</p>
-              </div>
-
-              <div class="msmail-guide-grid">
-                <div class="msmail-guide-item">
+          <!-- Professional Order Checkout & QRIS Payment Section -->
+          <section class="pricing-checkout-grid" id="pricing-checkout-section" aria-labelledby="checkout-heading">
+            <!-- Left: Order Configuration Form -->
+            <form class="admin-card checkout-form-card" id="subscription-order-form" novalidate>
+              <div class="admin-card-head">
+                <div class="card-head-with-step">
                   <span class="step-badge" aria-hidden="true">1</span>
                   <div>
-                    <h4>Cukup Email &amp; Password</h4>
-                    <p>Tidak perlu mencari UUID <code>client_id</code> atau <code>refresh_token</code>. Anda juga bisa menempel <code>email:password</code> langsung ke kolom Email.</p>
-                  </div>
-                </div>
-
-                <div class="msmail-guide-item">
-                  <span class="step-badge" aria-hidden="true">2</span>
-                  <div>
-                    <h4>Mendukung Personal Hotmail &amp; 2FA</h4>
-                    <p>Untuk akun personal <code>@hotmail.com</code> / <code>@outlook.com</code> dengan proteksi Modern Auth, konfirmasi login resmi terbuka satu klik tanpa token manual.</p>
-                  </div>
-                </div>
-
-                <div class="msmail-guide-item">
-                  <span class="step-badge" aria-hidden="true">3</span>
-                  <div>
-                    <h4>Gabungan Inbox &amp; Junk + Salin OTP</h4>
-                    <p>Otomatis menggabungkan folder <strong>Inbox</strong> dan <strong>Junk Email (Spam)</strong> serta mendeteksi kode OTP 4–8 digit siap salin.</p>
-                  </div>
-                </div>
-
-                <div class="msmail-guide-item">
-                  <span class="step-badge" aria-hidden="true">4</span>
-                  <div>
-                    <h4>Privasi Sesi Lokal</h4>
-                    <p>Email dan sandi hanya digunakan pada sesi aktif tab browser Anda untuk mengambil pesan dan tidak pernah disimpan di database server.</p>
+                    <h2 id="checkout-heading">Formulir Pemesanan Layanan</h2>
+                    <p class="card-sub">Pilih paket, lengkapi detail custom domain (untuk Ultra), lalu buat invoice pembayaran QRIS.</p>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div class="reader-content hidden" id="msmail-reader"></div>
-          </div>
-        </section>
+              <div class="checkout-plan-selector" role="radiogroup" aria-label="Pilih paket layanan">
+                <button type="button" class="checkout-plan-opt is-active" data-order-plan="premium" id="opt-order-premium" role="radio" aria-checked="true">
+                  <div class="checkout-plan-opt-top">
+                    <strong>AMC Mail Premium</strong>
+                    <span class="plan-pill is-premium">Populer</span>
+                  </div>
+                  <div class="checkout-plan-opt-price">Rp 49.000 <span>/ 30 hari</span></div>
+                  <div class="checkout-plan-opt-sub">Unlimited email · Semua domain website</div>
+                </button>
+
+                <button type="button" class="checkout-plan-opt" data-order-plan="ultra" id="opt-order-ultra" role="radio" aria-checked="false">
+                  <div class="checkout-plan-opt-top">
+                    <strong>AMC Mail Ultra</strong>
+                    <span class="plan-pill is-ultra">Custom Domain</span>
+                  </div>
+                  <div class="checkout-plan-opt-price">Rp 499.000 <span>/ 1 tahun</span></div>
+                  <div class="checkout-plan-opt-sub">Unlimited + 1 Custom Domain (.com / .co.id / bebas)</div>
+                </button>
+              </div>
+
+              <!-- Ultra Custom Domain Fields -->
+              <div class="checkout-custom-domain-box hidden" id="checkout-custom-domain-box">
+                <div class="form-field">
+                  <label for="input-order-custom-domain">Nama Custom Domain yang Diinginkan</label>
+                  <input
+                    type="text"
+                    id="input-order-custom-domain"
+                    class="text-input mono"
+                    placeholder="contoh: bisnisku.com atau toko.co.id"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                  >
+                  <p class="field-hint">Mendukung ekstensi <code>.com</code>, <code>.co.id</code>, <code>.id</code>, <code>.net</code>, <code>.org</code>, <code>.my.id</code>, <code>.biz.id</code>, dan lainnya.</p>
+                </div>
+
+                <div class="form-field">
+                  <label>Status Kepemilikan Domain</label>
+                  <div class="checkout-domain-mode-row">
+                    <label class="checkout-radio-card">
+                      <input type="radio" name="order-domain-mode" value="buy_and_setup" checked>
+                      <span>
+                        <strong>Domain Baru (Bantu Beli &amp; Setup AMC)</strong>
+                        <small>Tim AMC bantu cek ketersediaan, daftarkan, &amp; hubungkan ke akun Anda.</small>
+                      </span>
+                    </label>
+                    <label class="checkout-radio-card">
+                      <input type="radio" name="order-domain-mode" value="own_domain">
+                      <span>
+                        <strong>Sudah Punya Domain Sendiri</strong>
+                        <small>Tim AMC pandu koneksi Cloudflare Email Routing agar langsung aktif.</small>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="checkout-meta-grid">
+                <div class="form-field">
+                  <label for="input-order-whatsapp">Nomor WhatsApp Aktif (opsional)</label>
+                  <input type="tel" id="input-order-whatsapp" class="text-input" placeholder="contoh: 081234567890" maxlength="32">
+                </div>
+                <div class="form-field">
+                  <label for="input-order-notes">Catatan untuk Tim AMC (opsional)</label>
+                  <input type="text" id="input-order-notes" class="text-input" placeholder="Misal: alternatif domain atau jadwal aktif" maxlength="250">
+                </div>
+              </div>
+
+              <p class="builder-error hidden" id="order-form-error" role="alert"></p>
+
+              <div class="checkout-submit-row">
+                <div class="checkout-total-preview">
+                  <span>Total Pembayaran</span>
+                  <strong id="checkout-total-price">Rp 49.000</strong>
+                </div>
+                <button type="submit" class="btn btn-primary" id="btn-submit-order">
+                  Buat Invoice &amp; Tampilkan QRIS
+                </button>
+              </div>
+            </form>
+
+            <!-- Right: Live Invoice & QRIS Payment Panel -->
+            <section class="admin-card checkout-payment-card" id="checkout-payment-card" aria-label="Pembayaran QRIS">
+              <div class="admin-card-head">
+                <div class="card-head-with-step">
+                  <span class="step-badge" aria-hidden="true">2</span>
+                  <div>
+                    <h2 id="payment-card-title">Pembayaran QRIS Instan</h2>
+                    <p class="card-sub" id="payment-card-sub">Scan QRIS menggunakan semua e-wallet &amp; m-banking (Dana, OVO, GoPay, BCA, Mandiri, BRI, dll.).</p>
+                  </div>
+                </div>
+                <span class="badge badge-brand" id="payment-invoice-status">Siap Order</span>
+              </div>
+
+              <div class="payment-invoice-meta" id="payment-invoice-meta">
+                <div class="payment-meta-row">
+                  <span>Paket Dipilih</span>
+                  <strong id="pay-meta-plan">AMC Mail Premium (30 Hari)</strong>
+                </div>
+                <div class="payment-meta-row hidden" id="pay-meta-invoice-row">
+                  <span>Nomor Invoice</span>
+                  <strong class="mono" id="pay-meta-invoice">-</strong>
+                </div>
+                <div class="payment-meta-row hidden" id="pay-meta-domain-row">
+                  <span>Custom Domain</span>
+                  <strong class="mono" id="pay-meta-domain">-</strong>
+                </div>
+                <div class="payment-meta-row is-total">
+                  <span>Nominal Bayar</span>
+                  <div class="payment-amount-wrap">
+                    <strong class="mono" id="pay-meta-amount">Rp 49.000</strong>
+                    <button type="button" class="btn btn-sm btn-copy-anim" id="btn-copy-pay-amount">Salin</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="payment-qris-stage">
+                <div class="payment-qris-frame">
+                  <img id="payment-qris-img" src="/assets/qris-amc.png" alt="Kode QRIS Pembayaran AMC Mail">
+                </div>
+                <div class="payment-qris-caption" id="payment-qris-caption">
+                  Scan QRIS AMC di atas lalu masukkan nominal <strong>Rp 49.000</strong>.
+                </div>
+                <div class="payment-qris-tools">
+                  <a href="/assets/qris-amc.png" download="QRIS-AMC-Mail.png" class="btn btn-soft btn-sm" id="btn-download-qris">Unduh Gambar QRIS</a>
+                </div>
+              </div>
+
+              <!-- Confirmation Controls (shown once an active order exists) -->
+              <div class="payment-confirm-box hidden" id="payment-confirm-box">
+                <div class="form-field">
+                  <label for="input-payment-note">Nama Pengirim / Catatan Transfer (opsional)</label>
+                  <input type="text" id="input-payment-note" class="text-input" placeholder="Misal: Transfer dari DANA a.n. Budi" maxlength="200">
+                </div>
+                <div class="payment-confirm-actions">
+                  <button type="button" class="btn btn-primary" id="btn-confirm-order-paid">Saya Sudah Bayar (Kirim Verifikasi)</button>
+                  <a href="https://wa.me/6285117120101" target="_blank" rel="noopener noreferrer" class="btn btn-wa-confirm" id="btn-order-wa-cs">
+                    Konfirmasi via WhatsApp CS
+                  </a>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <!-- User Order History -->
+          <section class="admin-card hidden" id="pricing-orders-card" aria-label="Riwayat Pesanan Akun">
+            <div class="admin-card-head">
+              <div>
+                <h2>Riwayat Pesanan Langganan Anda</h2>
+                <p class="card-sub">Pantau status aktivasi paket &amp; custom domain secara real-time.</p>
+              </div>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-refresh-user-orders">Segarkan</button>
+            </div>
+            <div class="user-orders-list" id="user-orders-list"></div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -1669,7 +1834,7 @@
       <span class="footer-sep" aria-hidden="true">&middot;</span>
       <a href="/2fa" data-public-nav="2fa">2FA</a>
       <span class="footer-sep" aria-hidden="true">&middot;</span>
-      <a href="/mail-reader" data-public-nav="msmail">Mail Reader</a>
+      <a href="/langganan" data-public-nav="pricing">Langganan</a>
       <span class="footer-sep" aria-hidden="true">&middot;</span>
       <a href="https://order.amc.web.id" target="_blank" rel="noopener noreferrer">order.amc.web.id</a>
     </footer>
@@ -1677,7 +1842,7 @@
 
   <!-- Mobile Bottom Navigation: Admin (< 1024px) -->
   <nav class="mobile-bottom-nav" aria-label="Navigasi bawah mobile">
-    <div class="mobile-nav-grid is-five-col hidden" id="mob-nav-admin-bar">
+    <div class="mobile-nav-grid is-six-col hidden" id="mob-nav-admin-bar">
       <button type="button" class="mobile-nav-item is-active" data-admin-view="mailboxes" id="mob-admin-mailboxes">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><line x1="20" y1="8" x2="20" y2="14"></line><line x1="23" y1="11" x2="17" y2="11"></line></svg>
         <span>Email</span>
@@ -1698,6 +1863,11 @@
         <span>Domain</span>
       </button>
 
+      <button type="button" class="mobile-nav-item" data-admin-view="subscriptions" id="mob-admin-subscriptions">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path></svg>
+        <span>Order</span>
+      </button>
+
       <button type="button" class="mobile-nav-item" data-admin-view="settings" id="mob-admin-settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
         <span>Atur</span>
@@ -1705,13 +1875,91 @@
     </div>
   </nav>
 
-  <!-- Public Account Modal (Login, Register & Cross-Device 2FA Sync Profile) -->
+  <!-- 2FA QR Code Scanner Modal (Live Camera + Image Upload/Paste + Google Auth Export) -->
+  <div class="modal-backdrop hidden" id="twofa-qr-modal" role="dialog" aria-modal="true" aria-labelledby="twofa-qr-modal-title">
+    <div class="modal-panel is-compact">
+      <div class="modal-head">
+        <h2 class="modal-title" id="twofa-qr-modal-title">
+          <span class="modal-title-logo"><img src="/assets/amc-logo.png" alt="" width="22" height="22"></span>
+          <span>Scan QR Code 2FA</span>
+        </h2>
+        <button type="button" class="btn btn-sm" id="btn-close-twofa-qr" aria-label="Tutup Scan QR">Tutup</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="user-auth-tabs" role="tablist" aria-label="Metode Scan QR 2FA">
+          <button type="button" class="user-auth-tab is-active" id="tab-qr-camera" data-qr-tab="camera" role="tab" aria-selected="true">Kamera Langsung</button>
+          <button type="button" class="user-auth-tab" id="tab-qr-image" data-qr-tab="image" role="tab" aria-selected="false">Upload / Tempel Gambar</button>
+        </div>
+
+        <!-- Mode A: Live Camera -->
+        <div id="qr-panel-camera" class="qr-panel">
+          <div class="qr-camera-stage" id="qr-camera-stage">
+            <video id="qr-camera-video" playsinline muted autoplay></video>
+            <div class="qr-scan-frame" aria-hidden="true">
+              <span class="qr-corner is-tl"></span>
+              <span class="qr-corner is-tr"></span>
+              <span class="qr-corner is-bl"></span>
+              <span class="qr-corner is-br"></span>
+              <span class="qr-laser"></span>
+            </div>
+            <div class="qr-camera-overlay hidden" id="qr-camera-overlay">
+              <p id="qr-camera-overlay-msg">Menyiapkan kamera...</p>
+              <button type="button" class="btn btn-soft btn-sm" id="btn-qr-fallback-upload">Gunakan Upload Gambar</button>
+            </div>
+          </div>
+
+          <div class="qr-camera-bar">
+            <span class="qr-status-text" id="qr-camera-status">Arahkan kamera ke QR Code 2FA...</span>
+            <button type="button" class="btn btn-sm hidden" id="btn-qr-switch-camera">Ganti Kamera</button>
+          </div>
+        </div>
+
+        <!-- Mode B: Upload / Drag-Drop / Clipboard Paste -->
+        <div id="qr-panel-image" class="qr-panel hidden">
+          <label class="qr-dropzone" id="qr-dropzone" for="input-qr-file">
+            <input type="file" id="input-qr-file" accept="image/*" hidden>
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+              <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+              <path d="M14 14h3v3h-3z"></path>
+              <path d="M20 14v3h-1"></path>
+              <path d="M14 20h3"></path>
+              <path d="M20 20h1"></path>
+            </svg>
+            <strong>Klik untuk pilih gambar QR atau tarik ke sini</strong>
+            <span>Bisa juga langsung <code>Ctrl+V</code> tempel screenshot QR dari clipboard</span>
+          </label>
+          <div class="qr-upload-preview hidden" id="qr-upload-preview">
+            <img id="qr-upload-preview-img" alt="Preview QR Code">
+          </div>
+        </div>
+
+        <!-- Multi-account Google Authenticator Migration Result -->
+        <div class="qr-migration-result hidden" id="qr-migration-result">
+          <div class="qr-migration-head">
+            <strong id="qr-migration-title">Ditemukan beberapa akun 2FA</strong>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-qr-import-all">Impor Semua</button>
+          </div>
+          <div class="qr-migration-list" id="qr-migration-list"></div>
+        </div>
+
+        <p class="builder-error hidden" id="qr-scan-error" role="alert"></p>
+        <p class="user-auth-security-note">
+          Pemindaian QR berjalan 100% lokal di browser Anda (mendukung <code>otpauth://</code>, Base32, &amp; ekspor Google Authenticator).
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Public Account Modal (Login, Register & Account Plan / 2FA Profile) -->
   <div class="modal-backdrop hidden" id="user-auth-modal" role="dialog" aria-modal="true" aria-labelledby="user-auth-modal-title">
     <div class="modal-panel is-compact">
       <div class="modal-head">
         <h2 class="modal-title" id="user-auth-modal-title">
           <span class="modal-title-logo"><img src="/assets/amc-logo.png" alt="" width="22" height="22"></span>
-          <span id="user-auth-modal-heading">Akun 2FA Publik</span>
+          <span id="user-auth-modal-heading">Akun Publik AMC Mail</span>
         </h2>
         <button type="button" class="btn btn-sm" id="btn-close-user-auth" aria-label="Tutup Akun Publik">Tutup</button>
       </div>
@@ -1726,7 +1974,7 @@
 
           <form class="admin-login-box" id="user-auth-form" novalidate>
             <p class="hero-subtitle" id="user-auth-subtitle" style="margin:0;">
-              Masuk dengan akun publik untuk menyimpan &amp; membuka kunci 2FA kamu di semua perangkat.
+              Masuk dengan akun publik untuk membuat email sendiri, berlangganan, dan sinkronisasi 2FA di semua perangkat.
             </p>
 
             <div class="form-field">
@@ -1776,9 +2024,9 @@
             </div>
 
             <p class="builder-error hidden" id="user-auth-error" role="alert"></p>
-            <button type="submit" class="btn btn-primary" id="btn-user-auth-submit">Masuk &amp; Sinkronkan 2FA</button>
+            <button type="submit" class="btn btn-primary" id="btn-user-auth-submit">Masuk Akun</button>
             <p class="user-auth-security-note">
-              Seluruh setup key 2FA yang disinkronkan dienkripsi AES-256-GCM sebelum disimpan di database AMC Mail.
+              Akun gratis langsung mendapat 10 email/bulan &amp; sinkronisasi 2FA terenkripsi AES-256-GCM.
             </p>
           </form>
         </div>
@@ -1791,26 +2039,65 @@
               <div class="user-profile-name" id="user-profile-name">Pengguna AMC</div>
               <div class="user-profile-handle mono" id="user-profile-handle">@username</div>
             </div>
-            <span class="badge badge-otp">Sinkronisasi Aktif</span>
+            <span class="plan-pill is-free" id="user-profile-plan-badge">FREE</span>
           </div>
 
-          <div class="user-profile-stats">
+          <div class="user-profile-stats is-three">
+            <div class="user-profile-stat">
+              <strong id="user-profile-email-quota">0/10</strong>
+              <span>Email Bulan Ini</span>
+            </div>
             <div class="user-profile-stat">
               <strong id="user-profile-cloud-count">0</strong>
-              <span>Semua Perangkat</span>
+              <span>2FA Cloud</span>
             </div>
             <div class="user-profile-stat">
               <strong id="user-profile-local-count">0</strong>
-              <span>Hanya Perangkat Ini</span>
+              <span>2FA Lokal</span>
             </div>
           </div>
 
           <div class="user-profile-actions">
-            <button type="button" class="btn btn-primary hidden" id="btn-profile-migrate-local">Pindahkan Kunci Perangkat ke Semua Perangkat</button>
+            <button type="button" class="btn btn-primary" id="btn-profile-open-pricing">Upgrade / Kelola Langganan</button>
+            <button type="button" class="btn btn-soft hidden" id="btn-profile-migrate-local">Pindahkan Kunci Perangkat ke Semua Perangkat</button>
             <button type="button" class="btn btn-soft" id="btn-profile-open-2fa">Buka Generator 2FA</button>
             <button type="button" class="btn btn-danger-outline" id="btn-user-logout">Keluar Akun</button>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Admin Manual User Plan Editor Modal -->
+  <div class="modal-backdrop hidden" id="admin-user-plan-modal" role="dialog" aria-modal="true" aria-labelledby="admin-user-plan-title">
+    <div class="modal-panel is-compact">
+      <div class="modal-head">
+        <h2 class="modal-title" id="admin-user-plan-title">Ubah Paket Pengguna</h2>
+        <button type="button" class="btn btn-sm" id="btn-close-admin-user-plan">Tutup</button>
+      </div>
+      <div class="modal-body">
+        <form class="admin-login-box" id="admin-user-plan-form">
+          <input type="hidden" id="input-admin-plan-userid">
+          <p class="hero-subtitle" id="admin-plan-user-caption" style="margin:0;">Mengatur paket untuk akun publik.</p>
+          <div class="form-field">
+            <label for="select-admin-user-plan">Paket Langganan</label>
+            <select id="select-admin-user-plan" class="select-input">
+              <option value="free">Free (Gratis — 10 email/bln, 4 domain)</option>
+              <option value="premium">Premium (Rp 49.000 — Unlimited, semua domain)</option>
+              <option value="ultra">Ultra Custom Domain (Rp 499.000 — Unlimited + Custom Domain)</option>
+            </select>
+          </div>
+          <div class="form-field" id="field-admin-plan-days">
+            <label for="input-admin-plan-days">Masa Aktif (hari)</label>
+            <input type="number" id="input-admin-plan-days" class="text-input mono" value="30" min="1" max="3650">
+          </div>
+          <div class="form-field hidden" id="field-admin-plan-domain">
+            <label for="input-admin-plan-domain">Custom Domain Eksklusif (opsional)</label>
+            <input type="text" id="input-admin-plan-domain" class="text-input mono" placeholder="contoh: bisnisuser.com">
+          </div>
+          <p class="builder-error hidden" id="admin-user-plan-error" role="alert"></p>
+          <button type="submit" class="btn btn-primary" id="btn-submit-admin-user-plan">Simpan Perubahan Paket</button>
+        </form>
       </div>
     </div>
   </div>
@@ -1829,7 +2116,7 @@
       <div class="modal-body">
         <form class="admin-login-box" id="admin-login-form">
           <p class="hero-subtitle" style="margin:0;">
-            Login dengan PIN Admin untuk membuka halaman Workspace Admin penuh: buat email baru, kirim email, baca semua pesan masuk, dan kelola domain AMC.
+            Login dengan PIN Admin untuk membuka halaman Workspace Admin penuh: buat email baru, kirim email, baca semua pesan masuk, kelola domain, dan kelola langganan.
           </p>
           <div class="form-field">
             <label for="input-admin-pin">PIN Admin</label>
@@ -1855,7 +2142,7 @@
 
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=20261212d"></script>
+  <script type="module" src="/js/app.js?v=20261212e"></script>
   <script src="/js/amc-seasonal.js?v=20261212b" data-amc-site="amcmail" defer></script>
 </body>
 </html>

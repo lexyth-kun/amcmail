@@ -1,16 +1,25 @@
 import { parseIncomingEmail } from './email-parser.js';
 import {
+  FREE_TIER_DOMAINS,
+  SUBSCRIPTION_PLANS,
   addDomains,
+  adminSetUserPlan,
+  approveSubscriptionOrder,
+  cancelUserSubscriptionOrder,
   clearInbox,
+  confirmUserSubscriptionOrder,
   countUserTotpKeys,
   createMailboxes,
   createPublicUser,
+  createSubscriptionOrder,
   createTotpShare,
+  createUserMailbox,
   deleteDomain,
   deleteEmail,
   deleteMailbox,
   deleteSentEmail,
   deleteTotpShare,
+  deleteUserMailbox,
   deleteUserTotpKey,
   getAdminStats,
   getAttachmentWithOwner,
@@ -22,17 +31,23 @@ import {
   getPublicUserByUsername,
   getSentEmailDetail,
   getSettings,
+  getSubscriptionQrisConfig,
   getTotpShare,
+  getUserSubscriptionSummary,
   listAdminDomains,
   listAdminMailboxes,
   listAdminMessages,
+  listAdminSubscriptionOverview,
   listInbox,
   listPublicDomains,
   listSentEmails,
+  listUserMailboxes,
+  listUserSubscriptionOrders,
   listUserTotpKeyRows,
   normalizeEmailAddress,
   normalizePublicUsername,
   purgeExpiredEmails,
+  rejectSubscriptionOrder,
   saveIncomingEmail,
   saveSentEmail,
   serializeOutboundPublicConfig,
@@ -41,6 +56,7 @@ import {
   updateMailbox,
   updateOutboundSettings,
   updateSettings,
+  updateSubscriptionQrisConfig,
   updateUserTotpKeyLabel,
   upsertUserTotpKey,
 } from './db.js';
@@ -61,19 +77,12 @@ import {
 import { buildSimulatedEmail } from './simulator.js';
 import { generateTotpCode, parseTotpInput } from './totp.js';
 import {
-  connectMicrosoftMailbox,
-  getMicrosoftMessageDetail,
-  listMicrosoftMessages,
-  pollMicrosoftDeviceAuth,
-  startMicrosoftDeviceAuth,
-} from './ms-mail.js';
-import {
   makeSentSnippet,
   resolveEffectiveProvider,
   sendOutboundEmail,
 } from './email-sender.js';
 
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 
 function json(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -206,15 +215,42 @@ async function handleApi(request, env, url) {
   }
 
   if (pathname === '/api/domains' && method === 'GET') {
-    const domains = await listPublicDomains(env.DB);
+    const [isAdmin, userSess] = await Promise.all([
+      isAdminRequest(request, env),
+      getUserSessionFromRequest(request, env),
+    ]);
+    const domains = await listPublicDomains(env.DB, {
+      userId: userSess?.userId || null,
+      isAdmin,
+    });
     const settings = await getSettings(env.DB);
     return json({
       ok: true,
       domains,
-      defaultDomain: domains.find((d) => d.isDefault)?.domain || domains[0]?.domain || 'amc.web.id',
+      freeDomains: FREE_TIER_DOMAINS,
+      defaultDomain:
+        domains.find((d) => d.tier === 'free')?.domain ||
+        domains.find((d) => d.isDefault)?.domain ||
+        domains[0]?.domain ||
+        'simanis.biz.id',
       retentionHours: settings.retentionHours,
       blockedUsernames: settings.blockedUsernames,
-      adminOnlyCreation: true,
+      adminOnlyCreation: false,
+    });
+  }
+
+  if (pathname === '/api/plans' && method === 'GET') {
+    const [domains, qrisConfig] = await Promise.all([
+      listPublicDomains(env.DB, { userId: null, isAdmin: false }),
+      getSubscriptionQrisConfig(env.DB),
+    ]);
+    return json({
+      ok: true,
+      plans: SUBSCRIPTION_PLANS,
+      freeDomains: FREE_TIER_DOMAINS,
+      totalPublicDomains: domains.length,
+      publicDomains: domains.map((d) => ({ domain: d.domain, tier: d.tier })),
+      qrisConfig,
     });
   }
 
@@ -499,7 +535,10 @@ async function handleApi(request, env, url) {
       );
     }
 
-    const session = await createUserToken(created.user, env);
+    const [session, subscription] = await Promise.all([
+      createUserToken(created.user, env),
+      getUserSubscriptionSummary(env.DB, created.user),
+    ]);
     return json(
       {
         ok: true,
@@ -507,6 +546,7 @@ async function handleApi(request, env, url) {
         expiresAt: session.expiresAt,
         user: created.user,
         keysCount: 0,
+        subscription,
       },
       201,
       { 'Set-Cookie': buildUserCookieHeader(session.token, request) }
@@ -534,9 +574,12 @@ async function handleApi(request, env, url) {
     }
 
     await touchPublicUserLogin(env.DB, userRow.id);
-    const session = await createUserToken(userRow, env);
-    const keysCount = await countUserTotpKeys(env.DB, userRow.id);
     const { passwordHash: _ignored, ...safeUser } = userRow;
+    const [session, keysCount, subscription] = await Promise.all([
+      createUserToken(safeUser, env),
+      countUserTotpKeys(env.DB, userRow.id),
+      getUserSubscriptionSummary(env.DB, safeUser),
+    ]);
 
     return json(
       {
@@ -545,6 +588,7 @@ async function handleApi(request, env, url) {
         expiresAt: session.expiresAt,
         user: safeUser,
         keysCount,
+        subscription,
       },
       200,
       { 'Set-Cookie': buildUserCookieHeader(session.token, request) }
@@ -562,8 +606,11 @@ async function handleApi(request, env, url) {
   if (pathname === '/api/user/session' && method === 'GET') {
     const auth = await requirePublicUser(request, env);
     if (!auth.ok) return auth.response;
-    const keysCount = await countUserTotpKeys(env.DB, auth.user.id);
-    return json({ ok: true, user: auth.user, keysCount });
+    const [keysCount, subscription] = await Promise.all([
+      countUserTotpKeys(env.DB, auth.user.id),
+      getUserSubscriptionSummary(env.DB, auth.user),
+    ]);
+    return json({ ok: true, user: auth.user, keysCount, subscription });
   }
 
   if (pathname === '/api/user/2fa' && method === 'GET') {
@@ -685,101 +732,106 @@ async function handleApi(request, env, url) {
     }
   }
 
-  const allowMsMock =
-    isSimulatorAllowed(env) || url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+  if (pathname === '/api/user/mailboxes' && method === 'GET') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const [mailboxes, subscription] = await Promise.all([
+      listUserMailboxes(env.DB, auth.user.id),
+      getUserSubscriptionSummary(env.DB, auth.user),
+    ]);
+    return json({ ok: true, mailboxes, subscription });
+  }
 
-  if (pathname === '/api/ms-mail/connect' && method === 'POST') {
+  if (pathname === '/api/user/mailboxes' && method === 'POST') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
     const body = await readJsonBody(request);
     if (!body) return errorJson('Body JSON tidak valid.', 400);
 
-    const res = await connectMicrosoftMailbox({
-      combo: body.combo || '',
-      email: body.email || '',
-      password: body.password || '',
-      refreshToken: body.refreshToken || '',
-      clientId: body.clientId || '',
-      imapHost: body.imapHost || '',
-      imapPort: Number(body.imapPort || 993),
-      folder: body.folder || 'all_incoming',
-      allowMock: allowMsMock,
+    const res = await createUserMailbox(env.DB, auth.user, {
+      username: body.username || body.address || '',
+      domain: body.domain || '',
+      label: body.label || '',
     });
     if (!res.ok) {
-      return errorJson(res.error, res.status || 400, res.code || 'MS_CONNECT_ERROR');
+      return errorJson(res.error, res.status || 400, res.code || 'CREATE_MAILBOX_ERROR');
     }
-    return json(res);
+    return json(
+      {
+        ok: true,
+        address: res.address,
+        mailboxes: res.mailboxes,
+        subscription: res.subscription,
+      },
+      201
+    );
   }
 
-  if (pathname === '/api/ms-mail/device-start' && method === 'POST') {
+  const userMailboxMatch = pathname.match(/^\/api\/user\/mailboxes\/(\d+)$/);
+  if (userMailboxMatch && method === 'DELETE') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const deleted = await deleteUserMailbox(env.DB, auth.user.id, Number(userMailboxMatch[1]));
+    if (!deleted) return errorJson('Alamat email tidak ditemukan pada akun Anda.', 404, 'NOT_FOUND');
+    const [mailboxes, subscription] = await Promise.all([
+      listUserMailboxes(env.DB, auth.user.id),
+      getUserSubscriptionSummary(env.DB, auth.user),
+    ]);
+    return json({ ok: true, deletedAddress: deleted.address, mailboxes, subscription });
+  }
+
+  if (pathname === '/api/user/orders' && method === 'GET') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const [orders, qrisConfig, subscription] = await Promise.all([
+      listUserSubscriptionOrders(env.DB, auth.user.id),
+      getSubscriptionQrisConfig(env.DB),
+      getUserSubscriptionSummary(env.DB, auth.user),
+    ]);
+    return json({ ok: true, orders, qrisConfig, subscription });
+  }
+
+  if (pathname === '/api/user/orders' && method === 'POST') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const body = await readJsonBody(request);
+    if (!body) return errorJson('Body JSON tidak valid.', 400);
+
+    const res = await createSubscriptionOrder(env.DB, auth.user, {
+      planCode: body.planCode || body.plan || '',
+      customDomain: body.customDomain || '',
+      customDomainMode: body.customDomainMode || 'buy_and_setup',
+      whatsapp: body.whatsapp || '',
+      notes: body.notes || '',
+    });
+    if (!res.ok) {
+      return errorJson(res.error, res.status || 400, res.code || 'ORDER_ERROR');
+    }
+    const [orders, qrisConfig] = await Promise.all([
+      listUserSubscriptionOrders(env.DB, auth.user.id),
+      getSubscriptionQrisConfig(env.DB),
+    ]);
+    return json({ ok: true, order: res.order, orders, qrisConfig }, 201);
+  }
+
+  const userOrderActionMatch = pathname.match(/^\/api\/user\/orders\/([a-z0-9_-]{6,64})\/(confirm|cancel)$/i);
+  if (userOrderActionMatch && method === 'POST') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const [, orderId, action] = userOrderActionMatch;
     const body = (await readJsonBody(request)) || {};
-    const res = await startMicrosoftDeviceAuth({
-      email: body.email || '',
-    });
+    const res =
+      action === 'confirm'
+        ? await confirmUserSubscriptionOrder(env.DB, auth.user.id, orderId, {
+            paymentNote: body.paymentNote || '',
+            whatsapp: body.whatsapp || '',
+          })
+        : await cancelUserSubscriptionOrder(env.DB, auth.user.id, orderId);
     if (!res.ok) {
-      return errorJson(res.error, res.status || 502, 'MS_DEVICE_START_ERROR');
+      return errorJson(res.error, res.status || 400, 'ORDER_ACTION_ERROR');
     }
-    return json(res);
-  }
-
-  if (pathname === '/api/ms-mail/device-poll' && method === 'POST') {
-    const body = await readJsonBody(request);
-    if (!body) return errorJson('Body JSON tidak valid.', 400);
-
-    const res = await pollMicrosoftDeviceAuth({
-      deviceCode: body.deviceCode || '',
-      clientId: body.clientId || '',
-      tenant: body.tenant || 'common',
-      email: body.email || '',
-      folder: body.folder || 'all_incoming',
-    });
-    if (!res.ok) {
-      return errorJson(res.error, res.status || 400, 'MS_DEVICE_POLL_ERROR');
-    }
-    return json(res);
-  }
-
-  if (pathname === '/api/ms-mail/messages' && method === 'POST') {
-    const body = await readJsonBody(request);
-    if (!body) return errorJson('Body JSON tidak valid.', 400);
-
-    const res = await listMicrosoftMessages({
-      transport: body.transport || 'graph',
-      accessToken: body.accessToken || '',
-      refreshToken: body.refreshToken || '',
-      clientId: body.clientId || '',
-      email: body.email || '',
-      password: body.password || '',
-      imapHost: body.imapHost || '',
-      imapPort: Number(body.imapPort || 993),
-      folder: body.folder || 'all_incoming',
-      top: Number(body.top || 35),
-      allowMock: allowMsMock,
-    });
-    if (!res.ok) {
-      return errorJson(res.error, res.status || 400, 'MS_LIST_ERROR');
-    }
-    return json(res);
-  }
-
-  if (pathname === '/api/ms-mail/message' && method === 'POST') {
-    const body = await readJsonBody(request);
-    if (!body) return errorJson('Body JSON tidak valid.', 400);
-
-    const res = await getMicrosoftMessageDetail({
-      transport: body.transport || 'graph',
-      accessToken: body.accessToken || '',
-      refreshToken: body.refreshToken || '',
-      clientId: body.clientId || '',
-      email: body.email || '',
-      password: body.password || '',
-      imapHost: body.imapHost || '',
-      imapPort: Number(body.imapPort || 993),
-      messageId: body.messageId || '',
-      allowMock: allowMsMock,
-    });
-    if (!res.ok) {
-      return errorJson(res.error, res.status || 400, 'MS_MESSAGE_ERROR');
-    }
-    return json(res);
+    const orders = await listUserSubscriptionOrders(env.DB, auth.user.id);
+    return json({ ok: true, order: res.order || null, orders });
   }
 
   if (pathname === '/api/admin/login' && method === 'POST') {
@@ -933,6 +985,7 @@ async function handleApi(request, env, url) {
 
       const result = await addDomains(env.DB, rawList, {
         status: body.status || 'active',
+        tier: body.tier || 'premium',
         notes: body.notes || '',
       });
 
@@ -1107,6 +1160,56 @@ async function handleApi(request, env, url) {
         return json({ ok: true, deleted: true });
       }
     }
+    if (pathname === '/api/admin/subscriptions' && method === 'GET') {
+      const overview = await listAdminSubscriptionOverview(env.DB);
+      return json({ ok: true, ...overview });
+    }
+
+    const adminOrderActionMatch = pathname.match(/^\/api\/admin\/orders\/([a-z0-9_-]{6,64})\/(approve|reject)$/i);
+    if (adminOrderActionMatch && method === 'POST') {
+      const [, orderId, action] = adminOrderActionMatch;
+      const body = (await readJsonBody(request)) || {};
+      const res =
+        action === 'approve'
+          ? await approveSubscriptionOrder(env.DB, orderId, {
+              customDomain: body.customDomain || '',
+              adminNote: body.adminNote || '',
+            })
+          : await rejectSubscriptionOrder(env.DB, orderId, {
+              adminNote: body.adminNote || '',
+            });
+      if (!res.ok) return errorJson(res.error, res.status || 400, 'ADMIN_ORDER_ERROR');
+      const overview = await listAdminSubscriptionOverview(env.DB);
+      return json({ ok: true, order: res.order, assignedDomain: res.assignedDomain || null, ...overview });
+    }
+
+    const adminUserPlanMatch = pathname.match(/^\/api\/admin\/users\/([a-z0-9_-]{6,64})\/plan$/i);
+    if (adminUserPlanMatch && method === 'PATCH') {
+      const userId = adminUserPlanMatch[1];
+      const body = await readJsonBody(request);
+      if (!body) return errorJson('Body JSON tidak valid.', 400);
+      const res = await adminSetUserPlan(env.DB, userId, {
+        plan: body.plan || 'free',
+        durationDays: Number(body.durationDays || 30),
+        customDomain: body.customDomain || '',
+      });
+      if (!res.ok) return errorJson(res.error, res.status || 400, 'ADMIN_USER_PLAN_ERROR');
+      const overview = await listAdminSubscriptionOverview(env.DB);
+      return json({ ok: true, user: res.user, assignedDomain: res.assignedDomain || null, ...overview });
+    }
+
+    if (pathname === '/api/admin/qris-config' && method === 'PATCH') {
+      const body = await readJsonBody(request);
+      if (!body) return errorJson('Body JSON tidak valid.', 400);
+      const qrisConfig = await updateSubscriptionQrisConfig(env.DB, {
+        premiumQrisUrl: body.premiumQrisUrl,
+        premiumQrisIsExact: body.premiumQrisIsExact,
+        ultraQrisUrl: body.ultraQrisUrl,
+        ultraQrisIsExact: body.ultraQrisIsExact,
+        waCs: body.waCs,
+      });
+      return json({ ok: true, qrisConfig });
+    }
   }
 
   return errorJson('Endpoint API tidak ditemukan.', 404, 'NOT_FOUND');
@@ -1121,7 +1224,7 @@ export default {
       }
       if (env.ASSETS) {
         const cleanPath = url.pathname.replace(/\/+$/, '') || '/';
-        if (cleanPath === '/2fa' || cleanPath === '/mail-reader') {
+        if (cleanPath === '/2fa' || cleanPath === '/langganan' || cleanPath === '/order' || cleanPath === '/pricing') {
           const indexUrl = new URL('/index.html', url.origin);
           return await env.ASSETS.fetch(new Request(indexUrl.toString(), request));
         }
