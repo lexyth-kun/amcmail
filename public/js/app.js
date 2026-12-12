@@ -6,12 +6,12 @@ const STORAGE_KEYS = {
   userToken: 'amc_mail_user_token',
   saved2fa: 'amc_mail_saved_2fa',
   twoFaShares: 'amc_mail_2fa_shares',
-  msSession: 'amc_mail_ms_session',
 };
 
 const LOCAL_PART_REGEX = /^[a-z0-9][a-z0-9._+-]{0,62}$/;
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const SAMPLE_2FA_KEY = 'JBSWY3DPEHPK3PXP';
+const DEFAULT_FREE_DOMAINS = ['simanis.biz.id', 'zizi.web.id', 'bluebot.biz.id', 'almuthi.web.id'];
 
 const ADMIN_VIEW_META = {
   mailboxes: {
@@ -28,7 +28,11 @@ const ADMIN_VIEW_META = {
   },
   domains: {
     title: 'Kelola Domain AMC',
-    subtitle: 'Tambahkan domain baru, atur status aktif atau pending, dan hubungkan Cloudflare Email Routing & Email Sending.',
+    subtitle: 'Tambahkan domain baru, atur paket Gratis / Premium / Custom, status aktif, dan hubungkan Cloudflare Email Routing.',
+  },
+  subscriptions: {
+    title: 'Langganan, Order & QRIS Otomatis',
+    subtitle: 'Verifikasi pesanan Premium (49k) & Ultra Custom Domain (499k), kelola paket akun publik, dan atur gambar QRIS nominal otomatis.',
   },
   settings: {
     title: 'Pengaturan & Pengiriman Email',
@@ -40,7 +44,8 @@ const state = {
   publicTool: 'inbox',
 
   domains: [],
-  defaultDomain: 'amc.web.id',
+  freeDomains: [...DEFAULT_FREE_DOMAINS],
+  defaultDomain: 'simanis.biz.id',
   blockedUsernames: [],
   retentionHours: 168,
 
@@ -69,9 +74,24 @@ const state = {
   userToken: '',
   userAuthenticated: false,
   userProfile: null,
+  userSubscription: null,
+  userMailboxes: [],
+  userOrders: [],
   userAuthTab: 'login',
   userAuthBusy: false,
   pendingUpgradeLocalId: null,
+  pendingPostAuthAction: null,
+
+  plansMeta: null,
+  qrisConfig: {
+    premiumQrisUrl: '/assets/qris-amc.png',
+    premiumQrisIsExact: false,
+    ultraQrisUrl: '/assets/qris-amc.png',
+    ultraQrisIsExact: false,
+    waCs: '6285117120101',
+  },
+  selectedOrderPlan: 'premium',
+  activeOrder: null,
 
   twoFaActive: null,
   twoFaCurrentCode: '',
@@ -84,29 +104,12 @@ const state = {
   twoFaTimer: null,
   twoFaLastEpoch: -1,
 
-  msConnected: false,
-  msEmail: '',
-  msDisplayName: '',
-  msClientId: '',
-  msAccessToken: '',
-  msRefreshToken: '',
-  msFolders: [],
-  msFolder: 'all_incoming',
-  msSearchQuery: '',
-  msMessages: [],
-  msLoading: false,
-  msError: null,
-  msSelectedId: null,
-  msSelectedDetail: null,
-  msReaderTab: 'html',
-  msAllowImages: true,
-  msMode: 'login',
-  msTransport: 'graph',
-  msPassword: '',
-  msImapHost: '',
-  msImapPort: 993,
-  msDevice: null,
-  msDevicePollTimer: null,
+  qrModalTab: 'camera',
+  qrStream: null,
+  qrScanRaf: null,
+  qrFacingMode: 'environment',
+  qrBusy: false,
+  qrMigrationAccounts: [],
 
   adminToken: '',
   adminAuthenticated: false,
@@ -115,6 +118,16 @@ const state = {
   adminMailboxes: [],
   adminMailboxAddressSet: new Set(),
   adminDomains: [],
+  adminOrders: [],
+  adminUsers: [],
+  adminSubStats: null,
+  adminQrisDraft: {
+    premiumQrisUrl: '/assets/qris-amc.png',
+    premiumQrisIsExact: false,
+    ultraQrisUrl: '/assets/qris-amc.png',
+    ultraQrisIsExact: false,
+    waCs: '6285117120101',
+  },
   adminMessages: [],
   adminSelectedId: null,
   adminSelectedDetail: null,
@@ -147,6 +160,7 @@ const els = {
   adminSideSent: $('admin-side-sent'),
   adminSideMessages: $('admin-side-messages'),
   adminSideDomains: $('admin-side-domains'),
+  adminSideOrders: $('admin-side-orders'),
 
   btnSidebarTheme: $('btn-sidebar-theme'),
   sidebarThemeLabel: $('sidebar-theme-label'),
@@ -168,7 +182,7 @@ const els = {
 
   toolPanelInbox: $('tool-panel-inbox'),
   toolPanel2fa: $('tool-panel-2fa'),
-  toolPanelMsmail: $('tool-panel-msmail'),
+  toolPanelPricing: $('tool-panel-pricing'),
 
   adminViewTitle: $('admin-view-title'),
   adminViewSubtitle: $('admin-view-subtitle'),
@@ -187,6 +201,7 @@ const els = {
   adminViewCompose: $('admin-view-compose'),
   adminViewCatchall: $('admin-view-catchall'),
   adminViewDomains: $('admin-view-domains'),
+  adminViewSubscriptions: $('admin-view-subscriptions'),
   adminViewSettings: $('admin-view-settings'),
 
   composeProviderPill: $('compose-provider-pill'),
@@ -381,49 +396,133 @@ const els = {
   userProfileAvatar: $('user-profile-avatar'),
   userProfileName: $('user-profile-name'),
   userProfileHandle: $('user-profile-handle'),
+  userProfilePlanBadge: $('user-profile-plan-badge'),
+  userProfileEmailQuota: $('user-profile-email-quota'),
   userProfileCloudCount: $('user-profile-cloud-count'),
   userProfileLocalCount: $('user-profile-local-count'),
+  btnProfileOpenPricing: $('btn-profile-open-pricing'),
   btnProfileMigrateLocal: $('btn-profile-migrate-local'),
   btnProfileOpen2fa: $('btn-profile-open-2fa'),
   btnUserLogout: $('btn-user-logout'),
 
-  msmailConnectForm: $('msmail-connect-form'),
-  inputMsCombo: $('input-ms-combo'),
-  btnMsConnect: $('btn-ms-connect'),
-  inputMsEmail: $('input-ms-email'),
-  inputMsPassword: $('input-ms-password'),
-  btnMsTogglePass: $('btn-ms-toggle-pass'),
-  btnMsImapToggle: $('btn-ms-imap-toggle'),
-  msImapAdvRow: $('ms-imap-adv-row'),
-  inputMsImapHost: $('input-ms-imap-host'),
-  inputMsImapPort: $('input-ms-imap-port'),
-  btnMsConnectLabel: $('btn-ms-connect-label'),
-  msPanelLogin: $('ms-panel-login'),
-  msPanelDevice: $('ms-panel-device'),
-  msPanelCombo: $('ms-panel-combo'),
-  btnMsStartDevice: $('btn-ms-start-device'),
-  btnMsStartDeviceLabel: $('btn-ms-start-device-label'),
-  btnMsOpenDeviceLink: $('btn-ms-open-device-link'),
-  btnMsCopyDeviceCode: $('btn-ms-copy-device-code'),
-  msDeviceCode: $('ms-device-code'),
-  msDeviceCodeWrap: $('ms-device-code-wrap'),
-  msDeviceTitle: $('ms-device-title'),
-  msDeviceDesc: $('ms-device-desc'),
-  btnMsCopyAddr: $('btn-ms-copy-addr'),
-  btnMsDisconnect: $('btn-ms-disconnect'),
-  msDetectEmail: $('ms-detect-email'),
-  msDetectClient: $('ms-detect-client'),
-  msDetectToken: $('ms-detect-token'),
-  msmailError: $('msmail-error'),
-  msmailWorkspace: $('msmail-workspace'),
-  msmailActiveLabel: $('msmail-active-label'),
-  msmailCount: $('msmail-count'),
-  btnMsRefresh: $('btn-ms-refresh'),
-  selectMsFolder: $('select-ms-folder'),
-  inputMsSearch: $('input-ms-search'),
-  msmailList: $('msmail-list'),
-  msmailEmpty: $('msmail-empty'),
-  msmailReader: $('msmail-reader'),
+  /* Inbox Self-Service Mailbox Bar */
+  userMailboxStrip: $('user-mailbox-strip'),
+  userMailboxGuest: $('user-mailbox-guest'),
+  userMailboxAuthed: $('user-mailbox-authed'),
+  btnInboxOpenRegister: $('btn-inbox-open-register'),
+  btnInboxViewPlans: $('btn-inbox-view-plans'),
+  inboxUserPlanPill: $('inbox-user-plan-pill'),
+  inboxUserQuotaText: $('inbox-user-quota-text'),
+  btnInboxUpgradePlan: $('btn-inbox-upgrade-plan'),
+  userCreateMailForm: $('user-create-mail-form'),
+  inputUserNewMb: $('input-user-new-mb'),
+  btnUserRandomMb: $('btn-user-random-mb'),
+  selectUserNewDomain: $('select-user-new-domain'),
+  btnUserCreateMb: $('btn-user-create-mb'),
+  userCreateMbError: $('user-create-mb-error'),
+  userMyMailboxesWrap: $('user-my-mailboxes-wrap'),
+  userMyMailboxesCount: $('user-my-mailboxes-count'),
+  userMyMailboxesList: $('user-my-mailboxes-list'),
+
+  /* 2FA QR Scanner */
+  btn2faScanQr: $('btn-2fa-scan-qr'),
+  twofaQrModal: $('twofa-qr-modal'),
+  btnCloseTwofaQr: $('btn-close-twofa-qr'),
+  tabQrCamera: $('tab-qr-camera'),
+  tabQrImage: $('tab-qr-image'),
+  qrPanelCamera: $('qr-panel-camera'),
+  qrPanelImage: $('qr-panel-image'),
+  qrCameraVideo: $('qr-camera-video'),
+  qrCameraOverlay: $('qr-camera-overlay'),
+  qrCameraOverlayMsg: $('qr-camera-overlay-msg'),
+  btnQrFallbackUpload: $('btn-qr-fallback-upload'),
+  qrCameraStatus: $('qr-camera-status'),
+  btnQrSwitchCamera: $('btn-qr-switch-camera'),
+  qrDropzone: $('qr-dropzone'),
+  inputQrFile: $('input-qr-file'),
+  qrUploadPreview: $('qr-upload-preview'),
+  qrUploadPreviewImg: $('qr-upload-preview-img'),
+  qrMigrationResult: $('qr-migration-result'),
+  qrMigrationTitle: $('qr-migration-title'),
+  btnQrImportAll: $('btn-qr-import-all'),
+  qrMigrationList: $('qr-migration-list'),
+  qrScanError: $('qr-scan-error'),
+
+  /* Pricing, Checkout & QRIS Order Page */
+  pricingActivePlanPill: $('pricing-active-plan-pill'),
+  pricingActivePlanExp: $('pricing-active-plan-exp'),
+  pricingActivePlanQuota: $('pricing-active-plan-quota'),
+  pricingAccountActions: $('pricing-account-actions'),
+  pricingTotalDomainsLabel: $('pricing-total-domains-label'),
+  btnChoosePlanFree: $('btn-choose-plan-free'),
+  btnChoosePlanPremium: $('btn-choose-plan-premium'),
+  btnChoosePlanUltra: $('btn-choose-plan-ultra'),
+  subscriptionOrderForm: $('subscription-order-form'),
+  optOrderPremium: $('opt-order-premium'),
+  optOrderUltra: $('opt-order-ultra'),
+  checkoutCustomDomainBox: $('checkout-custom-domain-box'),
+  inputOrderCustomDomain: $('input-order-custom-domain'),
+  inputOrderWhatsapp: $('input-order-whatsapp'),
+  inputOrderNotes: $('input-order-notes'),
+  orderFormError: $('order-form-error'),
+  checkoutTotalPrice: $('checkout-total-price'),
+  btnSubmitOrder: $('btn-submit-order'),
+  paymentCardTitle: $('payment-card-title'),
+  paymentCardSub: $('payment-card-sub'),
+  paymentInvoiceStatus: $('payment-invoice-status'),
+  payMetaPlan: $('pay-meta-plan'),
+  payMetaInvoiceRow: $('pay-meta-invoice-row'),
+  payMetaInvoice: $('pay-meta-invoice'),
+  payMetaDomainRow: $('pay-meta-domain-row'),
+  payMetaDomain: $('pay-meta-domain'),
+  payMetaAmount: $('pay-meta-amount'),
+  btnCopyPayAmount: $('btn-copy-pay-amount'),
+  paymentQrisImg: $('payment-qris-img'),
+  paymentQrisCaption: $('payment-qris-caption'),
+  btnDownloadQris: $('btn-download-qris'),
+  paymentConfirmBox: $('payment-confirm-box'),
+  inputPaymentNote: $('input-payment-note'),
+  btnConfirmOrderPaid: $('btn-confirm-order-paid'),
+  btnOrderWaCs: $('btn-order-wa-cs'),
+  pricingOrdersCard: $('pricing-orders-card'),
+  btnRefreshUserOrders: $('btn-refresh-user-orders'),
+  userOrdersList: $('user-orders-list'),
+
+  /* Admin Domains Tier + Admin Subscriptions & QRIS */
+  selectNewDomainTier: $('select-new-domain-tier'),
+  adminStatPendingOrders: $('admin-stat-pending-orders'),
+  adminStatTotalUsers: $('admin-stat-total-users'),
+  adminStatPremiumUsers: $('admin-stat-premium-users'),
+  adminStatUltraUsers: $('admin-stat-ultra-users'),
+  btnAdminRefreshSubs: $('btn-admin-refresh-subs'),
+  adminOrdersTbody: $('admin-orders-tbody'),
+  adminUsersTbody: $('admin-users-tbody'),
+  adminQrisForm: $('admin-qris-form'),
+  adminQrisPremiumBadge: $('admin-qris-premium-badge'),
+  adminQrisPremiumPreview: $('admin-qris-premium-preview'),
+  inputAdminQrisPremium: $('input-admin-qris-premium'),
+  btnResetQrisPremium: $('btn-reset-qris-premium'),
+  checkQrisPremiumExact: $('check-qris-premium-exact'),
+  adminQrisUltraBadge: $('admin-qris-ultra-badge'),
+  adminQrisUltraPreview: $('admin-qris-ultra-preview'),
+  inputAdminQrisUltra: $('input-admin-qris-ultra'),
+  btnResetQrisUltra: $('btn-reset-qris-ultra'),
+  checkQrisUltraExact: $('check-qris-ultra-exact'),
+  inputAdminWaCs: $('input-admin-wa-cs'),
+  btnAdminSaveQris: $('btn-admin-save-qris'),
+
+  adminUserPlanModal: $('admin-user-plan-modal'),
+  btnCloseAdminUserPlan: $('btn-close-admin-user-plan'),
+  adminUserPlanForm: $('admin-user-plan-form'),
+  inputAdminPlanUserid: $('input-admin-plan-userid'),
+  adminPlanUserCaption: $('admin-plan-user-caption'),
+  selectAdminUserPlan: $('select-admin-user-plan'),
+  fieldAdminPlanDays: $('field-admin-plan-days'),
+  inputAdminPlanDays: $('input-admin-plan-days'),
+  fieldAdminPlanDomain: $('field-admin-plan-domain'),
+  inputAdminPlanDomain: $('input-admin-plan-domain'),
+  adminUserPlanError: $('admin-user-plan-error'),
+  btnSubmitAdminUserPlan: $('btn-submit-admin-user-plan'),
 
   adminModal: $('admin-modal'),
   btnCloseAdmin: $('btn-close-admin'),
@@ -936,7 +1035,7 @@ function parseAddressInput(rawInput, selectedDomain) {
 function resolveToolFromLocation() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/2fa') return '2fa';
-  if (path === '/mail-reader') return 'msmail';
+  if (path === '/langganan' || path === '/order' || path === '/pricing') return 'pricing';
   return 'inbox';
 }
 
@@ -981,7 +1080,7 @@ function syncPublicToolPanels({ animateNav = false } = {}) {
   const tool = state.publicTool || 'inbox';
   if (els.toolPanelInbox) els.toolPanelInbox.classList.toggle('hidden', tool !== 'inbox');
   if (els.toolPanel2fa) els.toolPanel2fa.classList.toggle('hidden', tool !== '2fa');
-  if (els.toolPanelMsmail) els.toolPanelMsmail.classList.toggle('hidden', tool !== 'msmail');
+  if (els.toolPanelPricing) els.toolPanelPricing.classList.toggle('hidden', tool !== 'pricing');
 
   document.querySelectorAll('.public-tool-link[data-public-nav]').forEach((link) => {
     const active = link.dataset.publicNav === tool;
@@ -994,14 +1093,14 @@ function syncPublicToolPanels({ animateNav = false } = {}) {
 }
 
 function setPublicTool(tool, { pushHistory = true } = {}) {
-  const nextTool = ['inbox', '2fa', 'msmail'].includes(tool) ? tool : 'inbox';
+  const nextTool = ['inbox', '2fa', 'pricing'].includes(tool) ? tool : 'inbox';
   const changed = state.publicTool !== nextTool;
   closeActiveDropdown();
   state.publicTool = nextTool;
 
   if (state.adminAuthenticated) {
     if (nextTool === '2fa') state.adminView = 'tool-2fa';
-    else if (nextTool === 'msmail') state.adminView = 'tool-msmail';
+    else if (nextTool === 'pricing') state.adminView = 'tool-pricing';
     else state.adminView = 'reader';
   }
 
@@ -1010,8 +1109,8 @@ function setPublicTool(tool, { pushHistory = true } = {}) {
     if (nextTool === '2fa') {
       url.pathname = '/2fa';
       url.searchParams.delete('email');
-    } else if (nextTool === 'msmail') {
-      url.pathname = '/mail-reader';
+    } else if (nextTool === 'pricing') {
+      url.pathname = '/langganan';
       url.searchParams.delete('email');
       url.searchParams.delete('share');
     } else {
@@ -1026,6 +1125,10 @@ function setPublicTool(tool, { pushHistory = true } = {}) {
   syncModeShell({ animateNav: changed });
   if (nextTool === '2fa') {
     refreshTwoFaCodes();
+  } else if (nextTool === 'pricing') {
+    loadPublicPlans({ silent: true });
+    if (state.userAuthenticated) loadUserOrders({ silent: true });
+    renderPricingPage();
   }
 }
 
@@ -1053,15 +1156,15 @@ function syncModeShell({ animateNav = false } = {}) {
     els.readonlyNotice.classList.toggle('is-admin', isAdmin);
     els.readonlyNotice.textContent = isAdmin
       ? 'Mode Admin aktif: Anda dapat membuka semua alamat dan mengelola pesan.'
-      : 'Masukkan alamat email dari Admin untuk membaca seluruh pesan masuk dan kode OTP dalam satu kotak masuk.';
+      : 'Masukkan alamat email terdaftar untuk membaca pesan & kode OTP, atau masuk akun untuk membuat alamat email sendiri.';
   }
 
   if (isAdmin) {
     if (state.adminView === 'reader') state.publicTool = 'inbox';
     else if (state.adminView === 'tool-2fa') state.publicTool = '2fa';
-    else if (state.adminView === 'tool-msmail') state.publicTool = 'msmail';
+    else if (state.adminView === 'tool-pricing') state.publicTool = 'pricing';
 
-    const showUtilityShell = ['reader', 'tool-2fa', 'tool-msmail'].includes(state.adminView);
+    const showUtilityShell = ['reader', 'tool-2fa', 'tool-pricing'].includes(state.adminView);
     els.adminWorkspaceShell.classList.toggle('hidden', showUtilityShell);
     els.publicViewerShell.classList.toggle('hidden', !showUtilityShell);
 
@@ -1074,6 +1177,9 @@ function syncModeShell({ animateNav = false } = {}) {
       els.adminViewCompose.classList.toggle('hidden', state.adminView !== 'compose');
       els.adminViewCatchall.classList.toggle('hidden', state.adminView !== 'catchall');
       els.adminViewDomains.classList.toggle('hidden', state.adminView !== 'domains');
+      if (els.adminViewSubscriptions) {
+        els.adminViewSubscriptions.classList.toggle('hidden', state.adminView !== 'subscriptions');
+      }
       els.adminViewSettings.classList.toggle('hidden', state.adminView !== 'settings');
     }
 
@@ -1112,10 +1218,15 @@ function switchAdminView(view, { focusQuickInput = false } = {}) {
     loadAdminStatsAndMessages();
   } else if (view === 'domains') {
     loadAdminDomains();
+  } else if (view === 'subscriptions') {
+    loadAdminSubscriptions();
   } else if (view === 'settings') {
     loadAdminStatsAndMessages();
   } else if (view === 'tool-2fa') {
     refreshTwoFaCodes();
+  } else if (view === 'tool-pricing') {
+    loadPublicPlans({ silent: true });
+    renderPricingPage();
   }
 }
 
@@ -1173,6 +1284,7 @@ function setActiveAddress(localPart, domain, { pushUrl = true } = {}) {
 
   updateAddressActionButtons();
   renderDomainPills();
+  renderUserMyMailboxes();
   renderReaderEmpty();
   renderFilterCounts();
   if (full) {
@@ -1188,7 +1300,7 @@ function renderDomainControls() {
   for (const d of list) {
     const opt = document.createElement('option');
     opt.value = d.domain;
-    opt.textContent = d.domain;
+    opt.textContent = d.isOwnedCustom ? `${d.domain} (Custom)` : d.domain;
     els.selectDomain.appendChild(opt);
   }
   if (state.activeDomain && list.some((d) => d.domain === state.activeDomain)) {
@@ -1202,6 +1314,7 @@ function renderDomainControls() {
     els.retentionInfo.textContent = `Retensi otomatis: ${formatRetentionLabel(state.retentionHours)}`;
   }
   renderDomainPills();
+  renderUserCreateDomainSelect();
 }
 
 function renderDomainPills() {
@@ -1606,9 +1719,8 @@ ${emailStylesMarkup}
 }
 
 function buildMessageDetailMarkup(detail, { activeTab, allowExternalImages, mode = 'public' }) {
-  const isMsMail = mode === 'msmail';
   const auth = detail.authResults || {};
-  const canDelete = !isMsMail && (mode === 'admin' || state.adminAuthenticated);
+  const canDelete = mode === 'admin' || state.adminAuthenticated;
   const addrParam = mode === 'public' ? `?address=${encodeURIComponent(detail.recipient)}` : '';
   const isUnregisteredCatchall = mode === 'admin' && !state.adminMailboxAddressSet.has(detail.recipient);
   const hasRawSource = Boolean(detail.rawSource);
@@ -1707,22 +1819,6 @@ function buildMessageDetailMarkup(detail, { activeTab, allowExternalImages, mode
   if (detail.attachments && detail.attachments.length > 0) {
     const items = detail.attachments
       .map((att) => {
-        if (isMsMail) {
-          if (att.dataUrl) {
-            return `
-              <a class="attachment-pill" href="${escapeHtml(att.dataUrl)}" download="${escapeHtml(att.filename)}">
-                <span>${escapeHtml(att.filename)}</span>
-                <span class="attachment-size">${escapeHtml(formatBytes(att.sizeBytes))}</span>
-              </a>
-            `;
-          }
-          return `
-            <span class="attachment-pill">
-              <span>${escapeHtml(att.filename)}</span>
-              <span class="attachment-size">${escapeHtml(formatBytes(att.sizeBytes))}</span>
-            </span>
-          `;
-        }
         const href = `/api/attachments/${encodeURIComponent(att.id)}${addrParam}`;
         return `
           <a class="attachment-pill" href="${href}" download="${escapeHtml(att.filename)}">
@@ -1740,12 +1836,7 @@ function buildMessageDetailMarkup(detail, { activeTab, allowExternalImages, mode
     `;
   }
 
-  const backLabel =
-    mode === 'public'
-      ? 'Kembali ke Kotak Masuk'
-      : mode === 'msmail'
-        ? 'Kembali ke Daftar Outlook'
-        : 'Kembali ke Daftar';
+  const backLabel = mode === 'public' ? 'Kembali ke Kotak Masuk' : 'Kembali ke Daftar';
 
   return `
     <div class="reader-header">
@@ -1770,7 +1861,7 @@ function buildMessageDetailMarkup(detail, { activeTab, allowExternalImages, mode
               : ''
           }
           ${
-            !isMsMail && hasRawSource
+            hasRawSource
               ? `<a class="btn btn-sm" href="/api/emails/${encodeURIComponent(detail.id)}/raw${addrParam}" download>Unduh .eml</a>`
               : ''
           }
@@ -1877,18 +1968,11 @@ async function openMessage(emailId) {
 
 function startPollingLoop() {
   if (state.pollTimer) clearInterval(state.pollTimer);
-  let tick = 0;
   state.pollTimer = setInterval(() => {
     if (document.hidden) return;
-    tick += 1;
 
     if (state.adminAuthenticated && state.adminView === 'catchall') {
       loadAdminStatsAndMessages({ silent: true });
-      return;
-    }
-
-    if (state.publicTool === 'msmail' && state.msConnected && tick % 3 === 0) {
-      fetchMsMessages({ silent: true });
       return;
     }
 
@@ -1922,6 +2006,7 @@ async function loadAdminAll() {
     loadAdminMailboxes(),
     loadAdminStatsAndMessages(),
     loadAdminSentEmails({ silent: true }),
+    loadAdminSubscriptions({ silent: true }),
   ]);
   const activeAddr = getActiveAddress();
   if (activeAddr && !els.inputAdminSimTo.value) {
@@ -2469,13 +2554,24 @@ function syncUserAuthUI() {
     els.userAuthGuestView.classList.toggle('hidden', loggedIn);
     els.userAuthProfileView.classList.toggle('hidden', !loggedIn);
     if (els.userAuthModalHeading) {
-      els.userAuthModalHeading.textContent = loggedIn ? 'Akun Publik AMC Mail' : 'Akun 2FA Publik';
+      els.userAuthModalHeading.textContent = loggedIn ? 'Akun Publik AMC Mail' : 'Akun Publik AMC Mail';
     }
     if (loggedIn && user) {
+      const sub = state.userSubscription || { effectivePlan: user.plan || 'free', monthlyLimit: 10, monthlyUsed: 0 };
+      const effPlan = sub.effectivePlan || 'free';
       const initial = String(user.displayName || user.username || 'A').trim().charAt(0).toUpperCase() || 'A';
       if (els.userProfileAvatar) els.userProfileAvatar.textContent = initial;
       if (els.userProfileName) els.userProfileName.textContent = user.displayName || user.username;
       if (els.userProfileHandle) els.userProfileHandle.textContent = `@${user.username}`;
+      if (els.userProfilePlanBadge) {
+        els.userProfilePlanBadge.className = `plan-pill is-${effPlan}`;
+        els.userProfilePlanBadge.textContent =
+          effPlan === 'ultra' ? 'ULTRA CUSTOM' : effPlan === 'premium' ? 'PREMIUM' : 'FREE';
+      }
+      if (els.userProfileEmailQuota) {
+        els.userProfileEmailQuota.textContent =
+          sub.monthlyLimit === null ? `${sub.monthlyUsed || 0} / ∞` : `${sub.monthlyUsed || 0}/${sub.monthlyLimit}`;
+      }
       if (els.userProfileCloudCount) els.userProfileCloudCount.textContent = String(cloudCount);
       if (els.userProfileLocalCount) els.userProfileLocalCount.textContent = String(localCount);
       if (els.btnProfileMigrateLocal) {
@@ -2503,12 +2599,16 @@ function syncUserAuthUI() {
       }
     }
   }
+
+  renderUserMailboxStrip();
+  renderPricingPage();
 }
 
-function openUserAuthModal({ tab = 'login', pendingLocalId = null } = {}) {
+function openUserAuthModal({ tab = 'login', pendingLocalId = null, postAuthAction = null } = {}) {
   if (!els.userAuthModal) return;
   state.lastFocusedBeforeModal = document.activeElement;
   state.pendingUpgradeLocalId = pendingLocalId || null;
+  state.pendingPostAuthAction = postAuthAction || null;
   if (!state.userAuthenticated) {
     setUserAuthTab(tab);
     if (els.checkUserAuthMigrate) els.checkUserAuthMigrate.checked = true;
@@ -2566,6 +2666,10 @@ function clearUserSessionLocal() {
   state.userToken = '';
   state.userAuthenticated = false;
   state.userProfile = null;
+  state.userSubscription = null;
+  state.userMailboxes = [];
+  state.userOrders = [];
+  state.activeOrder = null;
   state.twoFaCloud = [];
   state.twoFaFilter = 'all';
   try {
@@ -2746,12 +2850,18 @@ async function handleUserAuthSubmit(e) {
     state.userToken = res.token || '';
     state.userAuthenticated = true;
     state.userProfile = res.user;
+    state.userSubscription = res.subscription || null;
     state.twoFaSaveScope = 'cloud';
     try {
       localStorage.setItem(STORAGE_KEYS.userToken, state.userToken);
     } catch {}
 
-    await loadUserCloudTwoFa({ silent: true });
+    await Promise.all([
+      loadUserCloudTwoFa({ silent: true }),
+      loadUserMailboxes({ silent: true }),
+      loadUserOrders({ silent: true }),
+      refreshPublicDomains(),
+    ]);
 
     let migratedMsg = '';
     const unmigrated = getUnmigratedLocalTwoFa();
@@ -2766,6 +2876,9 @@ async function handleUserAuthSubmit(e) {
       }
     }
 
+    const postAction = state.pendingPostAuthAction;
+    state.pendingPostAuthAction = null;
+
     closeUserAuthModal();
     syncUserAuthUI();
     await renderSavedTwoFaList();
@@ -2774,13 +2887,16 @@ async function handleUserAuthSubmit(e) {
       `${isReg ? 'Akun berhasil dibuat' : 'Berhasil masuk'} sebagai @${res.user.username}${migratedMsg}.`,
       'success'
     );
+    if (typeof postAction === 'function') {
+      try { await postAction(); } catch {}
+    }
   } catch (err) {
     showErr(err.message || 'Gagal memproses login akun.');
   } finally {
     state.userAuthBusy = false;
     if (els.btnUserAuthSubmit) {
       els.btnUserAuthSubmit.disabled = false;
-      els.btnUserAuthSubmit.textContent = isReg ? 'Daftar & Sinkronkan 2FA' : 'Masuk & Sinkronkan 2FA';
+      els.btnUserAuthSubmit.textContent = isReg ? 'Daftar Akun' : 'Masuk Akun';
     }
   }
 }
@@ -2791,6 +2907,7 @@ async function handleUserLogout() {
   } catch {}
   clearUserSessionLocal();
   closeUserAuthModal();
+  await refreshPublicDomains();
   syncUserAuthUI();
   await renderSavedTwoFaList();
   showToast('Berhasil keluar dari akun publik. Kunci lokal di perangkat ini tetap aman.');
@@ -3007,578 +3124,1430 @@ function startTwoFaEpochLoop() {
 }
 
 /* =========================================================
- * PUBLIC TOOL 3: MICROSOFT / OUTLOOK INBOX READER (/mail-reader)
+ * SELF-SERVICE PUBLIC MAILBOX CREATION & QUOTA BAR
  * ========================================================= */
-const MS_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MS_UUID_ANY_REGEX = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-const MS_EMAIL_REGEX = /^[^\s@:|;]+@[^\s@:|;]+\.[^\s@:|;]+$/;
-const MS_EMAIL_ANY_REGEX = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
-
-function detectMsComboClient(rawCombo) {
-  const line = String(rawCombo || '')
-    .trim()
-    .split(/\r?\n/)
-    .map((s) => s.trim())
-    .find(Boolean) || '';
-
-  if (!line) {
-    return { email: '', password: '', clientId: '', refreshToken: '', ready: false };
-  }
-
-  let tokens;
-  if (line.includes('|')) tokens = line.split('|');
-  else if (line.includes('----')) tokens = line.split('----');
-  else if (line.includes('\t')) tokens = line.split('\t');
-  else if (line.includes(';')) tokens = line.split(';');
-  else if (line.includes(':')) {
-    const i = line.indexOf(':');
-    tokens = MS_UUID_ANY_REGEX.test(line) ? line.split(':') : [line.slice(0, i), line.slice(i + 1)];
-  } else tokens = line.split(/\s+/);
-
-  tokens = tokens.map((t) => t.trim()).filter(Boolean);
-
-  let email = '';
-  let clientId = '';
-  const rest = [];
-  for (const tok of tokens) {
-    if (!clientId && MS_UUID_REGEX.test(tok)) { clientId = tok.toLowerCase(); continue; }
-    if (!email && MS_EMAIL_REGEX.test(tok)) { email = tok.toLowerCase(); continue; }
-    rest.push(tok);
-  }
-  if (!email) {
-    const m = line.match(MS_EMAIL_ANY_REGEX);
-    if (m) email = m[0].toLowerCase();
-  }
-
-  const tokenIdx = rest.findIndex((t) => /^(?:M\.|0\.A|1\.A|OAQ|Ew)/i.test(t) && t.length >= 24);
-  const refreshToken = tokenIdx >= 0 ? rest[tokenIdx] : '';
-  const others = rest.filter((_, i) => i !== tokenIdx);
-  const password = others[0] || '';
-
-  return { email, password, clientId, refreshToken, ready: Boolean(email && (password || refreshToken)) };
+function formatRupiah(amount) {
+  return `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 }
 
-function updateMsDetectStrip() {
-  let email = '';
-  let method = 'Email & Password';
-  let ready = false;
-
-  if (state.msMode === 'combo') {
-    const det = detectMsComboClient(els.inputMsCombo.value);
-    email = det.email;
-    ready = det.ready;
-    if (det.refreshToken) method = 'OAuth Token';
-  } else if (state.msMode === 'device') {
-    email = els.inputMsEmail.value.trim();
-    method = 'Login Resmi Microsoft';
-    ready = true;
-  } else {
-    email = els.inputMsEmail.value.trim();
-    ready = Boolean(email && els.inputMsPassword.value);
-  }
-
-  els.msDetectEmail.textContent = email ? `Email: ${email}` : 'Email: Siap diisi';
-  els.msDetectEmail.classList.toggle('is-ready', Boolean(email));
-  els.msDetectClient.textContent = `Metode: ${method}`;
-  els.msDetectClient.classList.toggle('is-ready', ready);
-}
-function persistMsSession() {
-  if (!state.msConnected) return;
+function formatExpiryDateId(ts) {
+  if (!ts) return '-';
   try {
-    sessionStorage.setItem(
-      STORAGE_KEYS.msSession,
-      JSON.stringify({
-        transport: state.msTransport,
-        email: state.msEmail,
-        displayName: state.msDisplayName,
-        clientId: state.msClientId,
-        accessToken: state.msAccessToken,
-        refreshToken: state.msRefreshToken,
-        password: state.msPassword,
-        imapHost: state.msImapHost,
-        imapPort: state.msImapPort,
-        folder: state.msFolder,
-      })
-    );
-  } catch {}
+    return new Date(ts).toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  } catch {
+    return '-';
+  }
 }
 
-function syncMsFolderOptions() {
-  if (!els.selectMsFolder) return;
-  const folders = state.msFolders && state.msFolders.length > 0
-    ? state.msFolders
-    : [
-        { id: 'all_incoming', displayName: 'Semua Masuk (Inbox + Junk)' },
-        { id: 'inbox', displayName: 'Inbox' },
-        { id: 'junkemail', displayName: 'Junk Email (Spam)' },
-        { id: 'sentitems', displayName: 'Sent Items' },
-        { id: 'deleteditems', displayName: 'Deleted Items' },
-      ];
+function getEffectiveUserPlan() {
+  return state.userSubscription?.effectivePlan || state.userProfile?.plan || 'free';
+}
 
-  els.selectMsFolder.innerHTML = folders
-    .map((f) => {
-      const countSuffix = typeof f.totalItemCount === 'number' && f.totalItemCount > 0 ? ` (${f.totalItemCount})` : '';
-      return `<option value="${escapeHtml(f.id)}">${escapeHtml(f.displayName)}${escapeHtml(countSuffix)}</option>`;
+function isDomainAllowedForCurrentUser(domainObj) {
+  if (!domainObj) return false;
+  if (state.adminAuthenticated) return true;
+  const plan = getEffectiveUserPlan();
+  if (domainObj.tier === 'custom') {
+    return Boolean(domainObj.isOwnedCustom && plan === 'ultra');
+  }
+  if (plan === 'premium' || plan === 'ultra') return true;
+  return domainObj.tier === 'free';
+}
+
+function generateRandomUsername() {
+  const words = ['sky', 'nova', 'bintang', 'awan', 'cahaya', 'karya', 'amc', 'mail', 'surya', 'pelangi', 'kilat', 'muthi'];
+  const pick = words[Math.floor(Math.random() * words.length)];
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `${pick}${num}`;
+}
+
+function renderUserCreateDomainSelect() {
+  const sel = els.selectUserNewDomain;
+  if (!sel) return;
+  const prev = sel.value;
+  const plan = getEffectiveUserPlan();
+  const list = state.domains || [];
+
+  sel.innerHTML = '';
+  for (const d of list) {
+    const opt = document.createElement('option');
+    opt.value = d.domain;
+    if (d.isOwnedCustom) {
+      opt.textContent = `${d.domain} ★ Custom`;
+    } else if (d.tier === 'free') {
+      opt.textContent = `${d.domain} (Gratis)`;
+    } else {
+      opt.textContent = plan === 'free' ? `${d.domain} 🔒 Premium` : `${d.domain} (Premium)`;
+    }
+    sel.appendChild(opt);
+  }
+
+  const allowedList = list.filter((d) => isDomainAllowedForCurrentUser(d));
+  if (prev && list.some((d) => d.domain === prev)) {
+    sel.value = prev;
+  } else if (allowedList.length > 0) {
+    sel.value = allowedList[0].domain;
+  }
+  syncCustomDropdown(sel);
+}
+
+function renderUserMyMailboxes() {
+  if (!els.userMyMailboxesList || !els.userMyMailboxesCount) return;
+  const list = state.userMailboxes || [];
+  els.userMyMailboxesCount.textContent = String(list.length);
+  const activeAddr = getActiveAddress();
+
+  if (list.length === 0) {
+    els.userMyMailboxesList.innerHTML =
+      '<span class="user-mb-empty">Belum ada email buatan sendiri. Ketik username di atas lalu klik <strong>+ Buat Email</strong>.</span>';
+    return;
+  }
+
+  els.userMyMailboxesList.innerHTML = list
+    .map((mb) => {
+      const isActive = activeAddr && activeAddr === mb.address;
+      return `
+        <div class="user-mb-chip ${isActive ? 'is-active' : ''}">
+          <button type="button" class="user-mb-chip-open mono" data-user-mb-open="${escapeHtml(mb.address)}" title="Buka inbox ${escapeHtml(mb.address)}">
+            <span>${escapeHtml(mb.address)}</span>
+            <span class="user-mb-chip-count">${Number(mb.totalEmails || 0)}</span>
+          </button>
+          <button type="button" class="user-mb-chip-del" data-user-mb-del="${mb.id}" data-user-mb-addr="${escapeHtml(mb.address)}" aria-label="Hapus ${escapeHtml(mb.address)}" title="Hapus alamat email">&times;</button>
+        </div>
+      `;
     })
     .join('');
-
-  if (folders.some((f) => f.id === state.msFolder)) {
-    els.selectMsFolder.value = state.msFolder;
-  } else {
-    state.msFolder = folders[0]?.id || 'all_incoming';
-    els.selectMsFolder.value = state.msFolder;
-  }
-  els.selectMsFolder.disabled = !state.msConnected;
-  syncCustomDropdown(els.selectMsFolder);
 }
 
-function getFilteredMsMessages() {
-  const q = state.msSearchQuery.trim().toLowerCase();
-  if (!q) return state.msMessages;
-  return state.msMessages.filter((m) => {
-    const hay = `${m.fromName || ''} ${m.fromAddress || ''} ${m.subject || ''} ${m.snippet || ''} ${m.otpCode || ''}`.toLowerCase();
-    return hay.includes(q);
+function renderUserMailboxStrip() {
+  if (!els.userMailboxStrip || !els.userMailboxGuest || !els.userMailboxAuthed) return;
+  const loggedIn = Boolean(state.userAuthenticated && state.userProfile);
+  els.userMailboxGuest.classList.toggle('hidden', loggedIn);
+  els.userMailboxAuthed.classList.toggle('hidden', !loggedIn);
+
+  if (!loggedIn) return;
+
+  const sub = state.userSubscription || {
+    effectivePlan: state.userProfile.plan || 'free',
+    monthlyLimit: 10,
+    monthlyUsed: 0,
+    monthlyRemaining: 10,
+    customDomains: [],
+  };
+  const plan = sub.effectivePlan || 'free';
+
+  if (els.inboxUserPlanPill) {
+    els.inboxUserPlanPill.className = `plan-pill is-${plan}`;
+    els.inboxUserPlanPill.textContent =
+      plan === 'ultra' ? 'ULTRA CUSTOM' : plan === 'premium' ? 'PREMIUM' : 'FREE';
+  }
+
+  if (els.inboxUserQuotaText) {
+    if (plan === 'free') {
+      const rem = Math.max(0, Number(sub.monthlyRemaining ?? 10));
+      const lim = Number(sub.monthlyLimit || 10);
+      els.inboxUserQuotaText.textContent = sub.isExpired
+        ? `Paket sebelumnya telah berakhir · Kuota Gratis tersisa ${rem}/${lim} email bulan ini (4 domain gratis)`
+        : `Sisa ${rem}/${lim} pembuatan email bulan ini · 4 domain gratis aktif`;
+    } else if (plan === 'premium') {
+      els.inboxUserQuotaText.textContent = `Unlimited pembuatan email · Semua domain website terbuka${sub.expiresAt ? ` · Aktif s/d ${formatExpiryDateId(sub.expiresAt)}` : ''}`;
+    } else {
+      const customNames = (sub.customDomains || []).map((d) => d.domain).join(', ');
+      els.inboxUserQuotaText.textContent = `Unlimited email · Semua domain${customNames ? ` + Custom (${customNames})` : ''}${sub.expiresAt ? ` · s/d ${formatExpiryDateId(sub.expiresAt)}` : ''}`;
+    }
+  }
+
+  if (els.btnInboxUpgradePlan) {
+    els.btnInboxUpgradePlan.textContent =
+      plan === 'free' ? 'Upgrade Premium 49k' : plan === 'premium' ? 'Custom Domain 499k' : 'Kelola Langganan';
+  }
+
+  renderUserCreateDomainSelect();
+  renderUserMyMailboxes();
+}
+
+async function loadUserMailboxes({ silent = false } = {}) {
+  if (!state.userAuthenticated) {
+    state.userMailboxes = [];
+    renderUserMailboxStrip();
+    return;
+  }
+  try {
+    const res = await apiFetch('/api/user/mailboxes', { user: true });
+    state.userMailboxes = Array.isArray(res.mailboxes) ? res.mailboxes : [];
+    if (res.subscription) state.userSubscription = res.subscription;
+    renderUserMailboxStrip();
+    renderPricingPage();
+  } catch (err) {
+    if (!silent) showToast(`Gagal memuat daftar email akun: ${err.message}`, 'error');
+  }
+}
+
+async function handleCreateUserMailbox(e) {
+  e.preventDefault();
+  if (!state.userAuthenticated) {
+    openUserAuthModal({ tab: 'register' });
+    return;
+  }
+  if (els.userCreateMbError) els.userCreateMbError.classList.add('hidden');
+
+  const rawUser = String(els.inputUserNewMb?.value || '').trim().toLowerCase();
+  const domain = String(els.selectUserNewDomain?.value || '').trim().toLowerCase();
+  if (!rawUser) {
+    if (els.userCreateMbError) {
+      els.userCreateMbError.textContent = 'Ketik username terlebih dahulu atau klik tombol Acak.';
+      els.userCreateMbError.classList.remove('hidden');
+    }
+    els.inputUserNewMb?.focus();
+    return;
+  }
+
+  const chosenDomObj = state.domains.find((d) => d.domain === domain);
+  if (chosenDomObj && !isDomainAllowedForCurrentUser(chosenDomObj)) {
+    if (els.userCreateMbError) {
+      els.userCreateMbError.textContent = `Domain @${domain} khusus paket Premium/Ultra (Rp 49.000/bulan). Pilih salah satu dari 4 domain gratis atau upgrade paket sekarang.`;
+      els.userCreateMbError.classList.remove('hidden');
+    }
+    showToast(`Domain @${domain} membutuhkan paket Premium 49k.`, 'error');
+    return;
+  }
+
+  if (els.btnUserCreateMb) {
+    els.btnUserCreateMb.disabled = true;
+    els.btnUserCreateMb.textContent = 'Membuat...';
+  }
+
+  try {
+    const res = await apiFetch('/api/user/mailboxes', {
+      method: 'POST',
+      user: true,
+      body: JSON.stringify({ username: rawUser, domain }),
+    });
+    state.userMailboxes = res.mailboxes || [];
+    if (res.subscription) state.userSubscription = res.subscription;
+    if (els.inputUserNewMb) els.inputUserNewMb.value = '';
+    syncUserAuthUI();
+    spawnSkySparkles(els.btnUserCreateMb, 6, 'sky');
+    showToast(`Email ${res.address} berhasil dibuat dan siap menerima pesan!`, 'success');
+    const [u, d] = String(res.address || '').split('@');
+    if (u && d) setActiveAddress(u, d);
+  } catch (err) {
+    if (els.userCreateMbError) {
+      els.userCreateMbError.textContent = err.message;
+      els.userCreateMbError.classList.remove('hidden');
+    }
+    showToast(err.message, 'error');
+  } finally {
+    if (els.btnUserCreateMb) {
+      els.btnUserCreateMb.disabled = false;
+      els.btnUserCreateMb.textContent = '+ Buat Email';
+    }
+  }
+}
+
+async function deleteOwnMailbox(mailboxId, address) {
+  if (!state.userAuthenticated) return;
+  const ok = await amcConfirm({
+    title: 'Hapus Alamat Email?',
+    message: `Alamat ${address} akan dihapus dari akun Anda. Catatan: menghapus email tidak mengembalikan kuota pembuatan bulanan paket Gratis.`,
+    confirmText: 'Ya, Hapus',
+    cancelText: 'Batal',
   });
+  if (!ok) return;
+
+  try {
+    const res = await apiFetch(`/api/user/mailboxes/${encodeURIComponent(mailboxId)}`, {
+      method: 'DELETE',
+      user: true,
+    });
+    state.userMailboxes = res.mailboxes || [];
+    if (res.subscription) state.userSubscription = res.subscription;
+    syncUserAuthUI();
+    showToast(`Alamat ${address} dihapus.`);
+  } catch (err) {
+    showToast(`Gagal menghapus email: ${err.message}`, 'error');
+  }
 }
 
-function renderMsMessagesList() {
-  const filtered = getFilteredMsMessages();
-  els.msmailCount.textContent = String(filtered.length);
+/* =========================================================
+ * PUBLIC TOOL 3: HALAMAN PAKET LANGGANAN & ORDER QRIS
+ * ========================================================= */
+const ORDER_STATUS_META = {
+  pending: { label: 'Menunggu Pembayaran', cls: 'badge-brand' },
+  waiting_confirmation: { label: 'Menunggu Verifikasi Admin', cls: 'badge-brand' },
+  approved: { label: 'Aktif / Disetujui', cls: 'badge-otp' },
+  rejected: { label: 'Ditolak', cls: 'badge-neutral' },
+  cancelled: { label: 'Dibatalkan', cls: 'badge-neutral' },
+};
 
-  if (!state.msConnected && !state.msLoading) {
-    els.msmailList.innerHTML = `
-      <div class="state-panel">
-        <h3>Belum Ada Akun Terhubung</h3>
-        <p>Tempel combo Microsoft di atas lalu klik <strong>Hubungkan &amp; Buka Inbox</strong> untuk memuat pesan.</p>
-      </div>
-    `;
+async function loadPublicPlans({ silent = true } = {}) {
+  try {
+    const res = await apiFetch('/api/plans');
+    if (res.plans) state.plansMeta = res.plans;
+    if (Array.isArray(res.freeDomains)) state.freeDomains = res.freeDomains;
+    if (res.qrisConfig) state.qrisConfig = res.qrisConfig;
+    if (els.pricingTotalDomainsLabel && Number(res.totalPublicDomains) > 0) {
+      els.pricingTotalDomainsLabel.textContent = String(res.totalPublicDomains);
+    }
+    renderPricingPage();
+  } catch (err) {
+    if (!silent) showToast(`Gagal memuat info paket: ${err.message}`, 'error');
+  }
+}
+
+async function loadUserOrders({ silent = true } = {}) {
+  if (!state.userAuthenticated) {
+    state.userOrders = [];
+    state.activeOrder = null;
+    renderPricingPage();
     return;
   }
+  try {
+    const res = await apiFetch('/api/user/orders', { user: true });
+    state.userOrders = Array.isArray(res.orders) ? res.orders : [];
+    if (res.qrisConfig) state.qrisConfig = res.qrisConfig;
+    if (res.subscription) state.userSubscription = res.subscription;
 
-  if (state.msLoading && state.msMessages.length === 0) {
-    els.msmailList.innerHTML = `
-      <div class="state-panel">
-        <h3>Menghubungkan ke Microsoft Graph</h3>
-        <p>Menukar Refresh Token dan mengambil email terbaru dari Inbox serta Junk Email...</p>
-      </div>
-    `;
-    return;
+    if (state.activeOrder) {
+      state.activeOrder = state.userOrders.find((o) => o.id === state.activeOrder.id) || null;
+    }
+    if (!state.activeOrder) {
+      state.activeOrder =
+        state.userOrders.find((o) => o.status === 'pending' || o.status === 'waiting_confirmation') || null;
+    }
+    renderPricingPage();
+    renderUserMailboxStrip();
+  } catch (err) {
+    if (!silent) showToast(`Gagal memuat riwayat pesanan: ${err.message}`, 'error');
+  }
+}
+
+function selectCheckoutPlan(planCode, { scrollToCheckout = false } = {}) {
+  const code = planCode === 'ultra' ? 'ultra' : 'premium';
+  state.selectedOrderPlan = code;
+  if (state.activeOrder && state.activeOrder.planCode !== code && state.activeOrder.status !== 'pending') {
+    state.activeOrder = null;
   }
 
-  if (filtered.length === 0) {
-    els.msmailList.innerHTML = `
-      <div class="state-panel">
-        <h3>Tidak Ada Pesan</h3>
-        <div class="state-addr-box">${escapeHtml(state.msEmail || 'Outlook Mailbox')}</div>
-        <p>${
-          state.msSearchQuery
-            ? `Tidak ada email yang cocok dengan "${escapeHtml(state.msSearchQuery)}".`
-            : 'Folder ini masih kosong. Klik Segarkan untuk memeriksa email baru.'
-        }</p>
-      </div>
-    `;
-    return;
+  if (els.optOrderPremium) {
+    const isPrem = code === 'premium';
+    els.optOrderPremium.classList.toggle('is-active', isPrem);
+    els.optOrderPremium.setAttribute('aria-checked', String(isPrem));
+  }
+  if (els.optOrderUltra) {
+    const isUltra = code === 'ultra';
+    els.optOrderUltra.classList.toggle('is-active', isUltra);
+    els.optOrderUltra.setAttribute('aria-checked', String(isUltra));
+  }
+  if (els.checkoutCustomDomainBox) {
+    els.checkoutCustomDomainBox.classList.toggle('hidden', code !== 'ultra');
+  }
+  if (els.checkoutTotalPrice) {
+    els.checkoutTotalPrice.textContent = code === 'ultra' ? 'Rp 499.000' : 'Rp 49.000';
+  }
+  if (els.orderFormError) {
+    els.orderFormError.classList.add('hidden');
   }
 
-  els.msmailList.innerHTML = filtered
-    .map((msg) =>
-      renderMessageCard(msg, {
-        selected: msg.id === state.msSelectedId,
-        showRecipient: false,
-        openAttr: 'data-ms-open-id',
-        variant: 'simple',
-      })
-    )
+  renderPaymentPanel();
+  if (scrollToCheckout) {
+    const sec = $('pricing-checkout-section');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (code === 'ultra' && els.inputOrderCustomDomain) {
+      setTimeout(() => els.inputOrderCustomDomain.focus(), 350);
+    }
+  }
+}
+
+function buildOrderWaLink(order) {
+  const waNum = String(state.qrisConfig?.waCs || '6285117120101').replace(/[^\d]/g, '') || '6285117120101';
+  const lines = [
+    'Halo Admin AMC Mail, saya ingin konfirmasi pembayaran langganan:',
+    `• Invoice: ${order.invoiceCode}`,
+    `• Akun: @${order.username}`,
+    `• Paket: ${order.planName}`,
+    `• Nominal: ${formatRupiah(order.amountIdr)}`,
+  ];
+  if (order.customDomain) {
+    const modeLabel = order.customDomainMode === 'own_domain' ? 'Pakai Domain Sendiri' : 'Bantu Beli & Setup AMC';
+    lines.push(`• Custom Domain: ${order.customDomain} (${modeLabel})`);
+  }
+  if (order.paymentNote) lines.push(`• Catatan Transfer: ${order.paymentNote}`);
+  lines.push('Mohon dibantu aktivasi paketnya. Terima kasih!');
+  return `https://wa.me/${waNum}?text=${encodeURIComponent(lines.join('\n'))}`;
+}
+
+function renderPaymentPanel() {
+  if (!els.paymentQrisImg) return;
+  const order = state.activeOrder;
+  const planCode = order ? order.planCode : state.selectedOrderPlan;
+  const isUltra = planCode === 'ultra';
+  const amount = order ? order.amountIdr : isUltra ? 499000 : 49000;
+  const planLabel = order
+    ? `${order.planName} (${order.durationDays} Hari)`
+    : isUltra
+      ? 'AMC Mail Ultra Custom Domain (1 Tahun)'
+      : 'AMC Mail Premium (30 Hari)';
+
+  const qrisUrl = isUltra
+    ? state.qrisConfig?.ultraQrisUrl || '/assets/qris-amc.png'
+    : state.qrisConfig?.premiumQrisUrl || '/assets/qris-amc.png';
+  const isExact = isUltra
+    ? Boolean(state.qrisConfig?.ultraQrisIsExact)
+    : Boolean(state.qrisConfig?.premiumQrisIsExact);
+
+  els.payMetaPlan.textContent = planLabel;
+  els.payMetaAmount.textContent = formatRupiah(amount);
+  els.btnCopyPayAmount.dataset.copyAmount = String(amount);
+
+  if (order) {
+    const st = ORDER_STATUS_META[order.status] || ORDER_STATUS_META.pending;
+    els.paymentInvoiceStatus.className = `badge ${st.cls}`;
+    els.paymentInvoiceStatus.textContent = st.label;
+    els.paymentCardTitle.textContent = `Invoice ${order.invoiceCode}`;
+    els.paymentCardSub.textContent =
+      order.status === 'approved'
+        ? 'Pesanan ini telah disetujui dan paket sudah aktif di akun Anda!'
+        : order.status === 'waiting_confirmation'
+          ? 'Konfirmasi pembayaran Anda sudah diterima. Admin AMC sedang memverifikasi & mengaktifkan paket.'
+          : 'Scan QRIS di bawah, lalu klik "Saya Sudah Bayar" atau konfirmasi langsung ke WhatsApp CS.';
+
+    els.payMetaInvoiceRow.classList.remove('hidden');
+    els.payMetaInvoice.textContent = order.invoiceCode;
+
+    if (order.customDomain) {
+      els.payMetaDomainRow.classList.remove('hidden');
+      els.payMetaDomain.textContent = order.customDomain;
+    } else {
+      els.payMetaDomainRow.classList.add('hidden');
+    }
+
+    const canConfirm = order.status === 'pending' || order.status === 'waiting_confirmation';
+    els.paymentConfirmBox.classList.toggle('hidden', !canConfirm);
+    if (els.btnConfirmOrderPaid) {
+      els.btnConfirmOrderPaid.textContent =
+        order.status === 'waiting_confirmation'
+          ? 'Perbarui Catatan Pembayaran'
+          : 'Saya Sudah Bayar (Kirim Verifikasi)';
+    }
+    if (els.btnOrderWaCs) {
+      els.btnOrderWaCs.href = buildOrderWaLink(order);
+    }
+  } else {
+    els.paymentInvoiceStatus.className = 'badge badge-brand';
+    els.paymentInvoiceStatus.textContent = 'Pratinjau QRIS';
+    els.paymentCardTitle.textContent = 'Pembayaran QRIS Instan';
+    els.paymentCardSub.textContent = 'Buat invoice terlebih dahulu di sebelah kiri agar pesanan tercatat di akun & antrean aktivasi Admin.';
+    els.payMetaInvoiceRow.classList.add('hidden');
+    els.payMetaDomainRow.classList.add('hidden');
+    els.paymentConfirmBox.classList.add('hidden');
+  }
+
+  els.paymentQrisImg.src = qrisUrl;
+  if (els.btnDownloadQris) {
+    els.btnDownloadQris.href = qrisUrl;
+    els.btnDownloadQris.download = isUltra ? 'QRIS-AMC-Mail-Ultra-499k.png' : 'QRIS-AMC-Mail-Premium-49k.png';
+  }
+  if (els.paymentQrisCaption) {
+    els.paymentQrisCaption.innerHTML = isExact
+      ? `<strong>QRIS Nominal Otomatis (${formatRupiah(amount)})</strong> — langsung scan tanpa perlu mengetik nominal manual.`
+      : `Scan QRIS AMC di atas menggunakan e-wallet/m-banking lalu masukkan nominal <strong>${formatRupiah(amount)}</strong>.`;
+  }
+}
+
+function renderUserOrdersList() {
+  if (!els.pricingOrdersCard || !els.userOrdersList) return;
+  const orders = state.userOrders || [];
+  els.pricingOrdersCard.classList.toggle('hidden', !state.userAuthenticated || orders.length === 0);
+  if (!state.userAuthenticated || orders.length === 0) return;
+
+  els.userOrdersList.innerHTML = orders
+    .map((o) => {
+      const st = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.pending;
+      const isSelected = state.activeOrder && state.activeOrder.id === o.id;
+      return `
+        <div class="user-order-row ${isSelected ? 'is-selected' : ''}">
+          <div class="user-order-info">
+            <div class="user-order-head">
+              <strong class="mono">${escapeHtml(o.invoiceCode)}</strong>
+              <span class="badge ${st.cls}">${escapeHtml(st.label)}</span>
+              <span class="plan-pill is-${o.planCode}">${escapeHtml(o.planCode === 'ultra' ? 'ULTRA 499k' : 'PREMIUM 49k')}</span>
+            </div>
+            <div class="user-order-sub">
+              ${escapeHtml(o.planName)} · <strong>${formatRupiah(o.amountIdr)}</strong>
+              ${o.customDomain ? ` · Custom Domain: <code class="mono">${escapeHtml(o.customDomain)}</code>` : ''}
+              · ${formatRelativeTime(o.createdAt)}
+            </div>
+            ${o.adminNote ? `<div class="user-order-sub">Catatan Admin: ${escapeHtml(o.adminNote)}</div>` : ''}
+          </div>
+          <div class="user-order-actions">
+            ${
+              o.status === 'pending' || o.status === 'waiting_confirmation'
+                ? `<button type="button" class="btn btn-primary btn-sm" data-user-order-view="${escapeHtml(o.id)}">Lihat QRIS</button>`
+                : ''
+            }
+            ${
+              o.status === 'pending'
+                ? `<button type="button" class="btn btn-sm btn-danger-outline" data-user-order-cancel="${escapeHtml(o.id)}">Batalkan</button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+    })
     .join('');
 }
 
-function renderMsReader() {
-  if (!state.msSelectedDetail) {
-    els.msmailEmpty.classList.remove('hidden');
-    els.msmailReader.classList.add('hidden');
-    els.msmailReader.innerHTML = '';
+function renderPricingPage() {
+  if (!els.pricingActivePlanPill) return;
+  const loggedIn = Boolean(state.userAuthenticated && state.userProfile);
+
+  if (loggedIn) {
+    const sub = state.userSubscription || {
+      effectivePlan: state.userProfile.plan || 'free',
+      monthlyLimit: 10,
+      monthlyUsed: 0,
+      monthlyRemaining: 10,
+      customDomains: [],
+    };
+    const plan = sub.effectivePlan || 'free';
+    els.pricingActivePlanPill.className = `plan-pill is-${plan}`;
+    els.pricingActivePlanPill.textContent =
+      plan === 'ultra' ? 'PAKET ULTRA AKTIF' : plan === 'premium' ? 'PAKET PREMIUM AKTIF' : 'PAKET GRATIS (FREE)';
+
+    els.pricingActivePlanExp.textContent =
+      plan === 'free'
+        ? `@${state.userProfile.username}`
+        : `@${state.userProfile.username}${sub.expiresAt ? ` · Aktif s/d ${formatExpiryDateId(sub.expiresAt)}` : ''}`;
+
+    if (plan === 'free') {
+      els.pricingActivePlanQuota.textContent = `Kuota pembuatan email bulan ini: ${sub.monthlyUsed}/${sub.monthlyLimit} terpakai (tersisa ${sub.monthlyRemaining}). Domain gratis: simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id.`;
+    } else if (plan === 'premium') {
+      els.pricingActivePlanQuota.textContent = `Unlimited pembuatan email di seluruh domain publik website AMC Mail (${state.domains.length} domain aktif).`;
+    } else {
+      const doms = (sub.customDomains || []).map((d) => d.domain).join(', ') || 'Aktif / dalam konfigurasi';
+      els.pricingActivePlanQuota.textContent = `Unlimited pembuatan email · Semua domain website + Custom Domain eksklusif: ${doms}.`;
+    }
+
+    if (els.pricingAccountActions) {
+      els.pricingAccountActions.innerHTML = `
+        <button type="button" class="btn btn-soft btn-sm" id="btn-pricing-go-inbox">Buat Email Sekarang</button>
+        <button type="button" class="btn btn-sm" id="btn-pricing-open-profile">Profil Akun</button>
+      `;
+    }
+    if (els.btnChoosePlanFree) {
+      els.btnChoosePlanFree.textContent = plan === 'free' ? 'Paket Aktif Saat Ini' : 'Sudah Berlangganan';
+      els.btnChoosePlanFree.disabled = true;
+    }
+  } else {
+    els.pricingActivePlanPill.className = 'plan-pill is-free';
+    els.pricingActivePlanPill.textContent = 'BELUM MASUK';
+    els.pricingActivePlanExp.textContent = 'Gratis 10 email/bulan setelah daftar';
+    els.pricingActivePlanQuota.textContent =
+      'Masuk atau daftar akun publik untuk mulai membuat email gratis atau memesan paket Premium (49k) & Ultra Custom Domain (499k).';
+    if (els.pricingAccountActions) {
+      els.pricingAccountActions.innerHTML =
+        '<button type="button" class="btn btn-primary btn-sm" id="btn-pricing-login">Masuk / Daftar Gratis</button>';
+    }
+    if (els.btnChoosePlanFree) {
+      els.btnChoosePlanFree.textContent = 'Daftar Akun Gratis';
+      els.btnChoosePlanFree.disabled = false;
+    }
+  }
+
+  renderPaymentPanel();
+  renderUserOrdersList();
+}
+
+async function submitSubscriptionOrder(e) {
+  if (e) e.preventDefault();
+  if (els.orderFormError) els.orderFormError.classList.add('hidden');
+
+  if (!state.userAuthenticated) {
+    openUserAuthModal({
+      tab: 'register',
+      postAuthAction: () => submitSubscriptionOrder(null),
+    });
+    showToast('Daftar atau masuk akun terlebih dahulu agar paket langsung aktif di akun Anda.');
     return;
   }
-  els.msmailEmpty.classList.add('hidden');
-  els.msmailReader.classList.remove('hidden');
-  els.msmailReader.innerHTML = buildMessageDetailMarkup(state.msSelectedDetail, {
-    activeTab: state.msReaderTab,
-    allowExternalImages: state.msAllowImages,
-    mode: 'msmail',
-  });
-}
 
-function applyMsConnection(res, fallback = {}) {
-  state.msConnected = true;
-  state.msTransport = res.transport || 'graph';
-  state.msEmail = res.email || fallback.email || 'Outlook Mailbox';
-  state.msDisplayName = res.displayName || state.msEmail;
-  state.msClientId = res.clientId || fallback.clientId || '';
-  state.msAccessToken = res.accessToken || '';
-  state.msRefreshToken = res.refreshToken || fallback.refreshToken || '';
-  state.msPassword = state.msTransport === 'imap-password' ? fallback.password || '' : '';
-  state.msImapHost = res.imapHost || fallback.imapHost || '';
-  state.msImapPort = Number(res.imapPort || fallback.imapPort || 993);
-  state.msFolders = res.folders || [];
-  state.msFolder = res.folder || fallback.folder || 'all_incoming';
-  state.msMessages = res.messages || [];
-  state.msSelectedId = null;
-  state.msSelectedDetail = null;
-  els.msmailWorkspace.classList.remove('is-reading');
+  const planCode = state.selectedOrderPlan === 'ultra' ? 'ultra' : 'premium';
+  const customDomain = String(els.inputOrderCustomDomain?.value || '').trim().toLowerCase();
+  const modeChecked = document.querySelector('input[name="order-domain-mode"]:checked');
+  const customDomainMode = modeChecked ? modeChecked.value : 'buy_and_setup';
+  const whatsapp = String(els.inputOrderWhatsapp?.value || '').trim();
+  const notes = String(els.inputOrderNotes?.value || '').trim();
 
-  els.msmailActiveLabel.textContent = state.msEmail;
-  els.btnMsRefresh.disabled = false;
-  els.btnMsCopyAddr.classList.remove('hidden');
-  els.btnMsDisconnect.classList.remove('hidden');
+  if (planCode === 'ultra' && !customDomain) {
+    if (els.orderFormError) {
+      els.orderFormError.textContent = 'Masukkan nama Custom Domain yang diinginkan (mis. bisnisku.com atau toko.co.id).';
+      els.orderFormError.classList.remove('hidden');
+    }
+    els.inputOrderCustomDomain?.focus();
+    return;
+  }
 
-  persistMsSession();
-  syncMsFolderOptions();
-  renderMsReader();
-}
-
-async function connectMsMailbox({
-  combo = '',
-  email = '',
-  password = '',
-  refreshToken = '',
-  clientId = '',
-  imapHost = '',
-  imapPort = 993,
-  folder = 'all_incoming',
-  silentRestore = false,
-} = {}) {
-  els.msmailError.classList.add('hidden');
-  state.msLoading = true;
-  els.btnMsConnect.disabled = true;
-  els.btnMsConnectLabel.textContent = 'Menghubungkan...';
-  renderMsMessagesList();
-
-  let autoOpenId = null;
+  if (els.btnSubmitOrder) {
+    els.btnSubmitOrder.disabled = true;
+    els.btnSubmitOrder.textContent = 'Membuat Invoice...';
+  }
 
   try {
-    const res = await apiFetch('/api/ms-mail/connect', {
+    const res = await apiFetch('/api/user/orders', {
       method: 'POST',
-      body: JSON.stringify({ combo, email, password, refreshToken, clientId, imapHost, imapPort, folder }),
+      user: true,
+      body: JSON.stringify({ planCode, customDomain, customDomainMode, whatsapp, notes }),
     });
-
-    if (res.requiresDeviceAuth && res.deviceAuth) {
-      setMsMode('device');
-      showMsDeviceCode(res.deviceAuth, res.message);
-      showToast('Selesaikan login resmi Microsoft dengan kode di bawah.');
-      return;
-    }
-
-    applyMsConnection(res, {
-      email: email || parseMsEmailFromCombo(combo),
-      password: password || parseMsPasswordFromCombo(combo),
-      refreshToken,
-      clientId,
-      imapHost,
-      imapPort,
-      folder,
-    });
-
-    if (state.msMessages.length > 0 && isDesktopSplitViewport()) {
-      autoOpenId = state.msMessages[0].id;
-    }
-
-    if (!silentRestore) {
-      showToast(`Terhubung ke ${state.msEmail}`, 'success');
-    }
+    state.activeOrder = res.order;
+    state.userOrders = res.orders || [];
+    if (res.qrisConfig) state.qrisConfig = res.qrisConfig;
+    renderPricingPage();
+    spawnSkySparkles(els.btnSubmitOrder, 6, 'sky');
+    showToast(`Invoice ${res.order.invoiceCode} dibuat! Silakan scan QRIS untuk menyelesaikan pembayaran.`, 'success');
+    $('checkout-payment-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } catch (err) {
-    if (silentRestore) {
-      try { sessionStorage.removeItem(STORAGE_KEYS.msSession); } catch {}
-    } else {
-      els.msmailError.textContent = err.message;
-      els.msmailError.classList.remove('hidden');
+    if (els.orderFormError) {
+      els.orderFormError.textContent = err.message;
+      els.orderFormError.classList.remove('hidden');
     }
+    showToast(err.message, 'error');
   } finally {
-    state.msLoading = false;
-    els.btnMsConnect.disabled = false;
-    els.btnMsConnectLabel.textContent = 'Masuk & Buka Inbox';
-    renderMsMessagesList();
-  }
-
-  if (autoOpenId) {
-    openMsMessage(autoOpenId);
+    if (els.btnSubmitOrder) {
+      els.btnSubmitOrder.disabled = false;
+      els.btnSubmitOrder.textContent = 'Buat Invoice & Tampilkan QRIS';
+    }
   }
 }
 
-function parseMsEmailFromCombo(combo) {
-  return detectMsComboClient(combo).email || '';
-}
+async function confirmActiveOrderPaid() {
+  if (!state.activeOrder || !state.userAuthenticated) return;
+  const note = String(els.inputPaymentNote?.value || '').trim();
+  const wa = String(els.inputOrderWhatsapp?.value || '').trim();
 
-function parseMsPasswordFromCombo(combo) {
-  return detectMsComboClient(combo).password || '';
-}
+  if (els.btnConfirmOrderPaid) {
+    els.btnConfirmOrderPaid.disabled = true;
+    els.btnConfirmOrderPaid.textContent = 'Mengirim Konfirmasi...';
+  }
 
-function msAuthPayload() {
-  return {
-    transport: state.msTransport,
-    accessToken: state.msAccessToken,
-    refreshToken: state.msRefreshToken,
-    clientId: state.msClientId,
-    email: state.msEmail,
-    password: state.msPassword,
-    imapHost: state.msImapHost,
-    imapPort: state.msImapPort,
-  };
-}
-
-function restoreMsSession(saved) {
-  state.msTransport = saved.transport || 'graph';
-  state.msEmail = saved.email || '';
-  state.msAccessToken = saved.accessToken || '';
-  state.msRefreshToken = saved.refreshToken || '';
-  state.msClientId = saved.clientId || '';
-  state.msPassword = saved.password || '';
-  state.msImapHost = saved.imapHost || '';
-  state.msImapPort = Number(saved.imapPort || 993);
-  state.msConnected = true;
-  state.msFolder = saved.folder || 'all_incoming';
-  els.btnMsRefresh.disabled = false;
-  els.btnMsDisconnect.classList.remove('hidden');
-  els.btnMsCopyAddr.classList.remove('hidden');
-  els.msmailActiveLabel.textContent = state.msEmail || 'Outlook Mailbox';
-  fetchMsMessages({ silent: false }).then(() => {
-    if (state.msMessages.length === 0 && state.msMessages !== null && !state.msLoading) {
-      /* keep session; user may refresh manually */
+  try {
+    const res = await apiFetch(`/api/user/orders/${encodeURIComponent(state.activeOrder.id)}/confirm`, {
+      method: 'POST',
+      user: true,
+      body: JSON.stringify({ paymentNote: note, whatsapp: wa }),
+    });
+    state.activeOrder = res.order;
+    state.userOrders = res.orders || state.userOrders;
+    renderPricingPage();
+    spawnSkySparkles(els.btnConfirmOrderPaid, 6, 'mint');
+    showToast('Konfirmasi pembayaran terkirim! Admin AMC segera memverifikasi & mengaktifkan paket Anda.', 'success');
+  } catch (err) {
+    showToast(`Gagal mengirim konfirmasi: ${err.message}`, 'error');
+  } finally {
+    if (els.btnConfirmOrderPaid) {
+      els.btnConfirmOrderPaid.disabled = false;
+      els.btnConfirmOrderPaid.textContent = 'Perbarui Catatan Pembayaran';
     }
+  }
+}
+
+async function cancelUserOrder(orderId) {
+  const ok = await amcConfirm({
+    title: 'Batalkan Pesanan?',
+    message: 'Invoice pesanan ini akan dibatalkan. Anda dapat membuat pesanan baru kapan saja.',
+    confirmText: 'Ya, Batalkan',
+    cancelText: 'Kembali',
   });
+  if (!ok) return;
+  try {
+    const res = await apiFetch(`/api/user/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
+      user: true,
+    });
+    state.userOrders = res.orders || [];
+    if (state.activeOrder && state.activeOrder.id === orderId) state.activeOrder = null;
+    renderPricingPage();
+    showToast('Pesanan dibatalkan.');
+  } catch (err) {
+    showToast(`Gagal membatalkan pesanan: ${err.message}`, 'error');
+  }
 }
 
-/* ---- Microsoft official device-code login (works for personal Hotmail/Outlook & MFA) ---- */
-function setMsMode(mode) {
-  const next = ['login', 'device', 'combo'].includes(mode) ? mode : 'login';
-  state.msMode = next;
-  document.querySelectorAll('[data-ms-mode]').forEach((btn) => {
-    const active = btn.getAttribute('data-ms-mode') === next;
-    btn.classList.toggle('is-active', active);
-    btn.setAttribute('aria-selected', String(active));
-    if (active) btn.classList.add('is-jelly-pop');
-    setTimeout(() => btn.classList.remove('is-jelly-pop'), 460);
+/* =========================================================
+ * 2FA QR CODE SCANNER (CAMERA + IMAGE UPLOAD/PASTE + GOOGLE AUTH EXPORT)
+ * ========================================================= */
+let jsQrLoadPromise = null;
+function loadJsQrLibrary() {
+  if (typeof window.jsQR === 'function') return Promise.resolve(window.jsQR);
+  if (jsQrLoadPromise) return jsQrLoadPromise;
+  jsQrLoadPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = '/js/vendor/jsqr.min.js';
+    s.async = true;
+    s.onload = () => {
+      if (typeof window.jsQR === 'function') resolve(window.jsQR);
+      else reject(new Error('Library pemindai QR gagal dimuat.'));
+    };
+    s.onerror = () => reject(new Error('Gagal memuat library pemindai QR lokal.'));
+    document.head.appendChild(s);
   });
-  els.msPanelLogin.classList.toggle('hidden', next !== 'login');
-  els.msPanelDevice.classList.toggle('hidden', next !== 'device');
-  els.msPanelCombo.classList.toggle('hidden', next !== 'combo');
-  els.msmailError.classList.add('hidden');
-  updateMsDetectStrip();
+  return jsQrLoadPromise;
 }
 
-function stopMsDevicePolling() {
-  if (state.msDevicePollTimer) clearTimeout(state.msDevicePollTimer);
-  state.msDevicePollTimer = null;
-  els.msPanelDevice?.querySelector('.ms-device-card')?.classList.remove('is-waiting');
-}
-
-function showMsDeviceCode(device, message = '') {
-  state.msDevice = device;
-  els.msDeviceCode.textContent = device.userCode;
-  els.msDeviceCodeWrap.classList.remove('hidden');
-  els.btnMsCopyDeviceCode.classList.remove('hidden');
-  els.btnMsOpenDeviceLink.classList.remove('hidden');
-  els.msDeviceTitle.textContent = 'Menunggu Anda login di Microsoft...';
-  if (message) els.msDeviceDesc.textContent = message;
-  els.msPanelDevice.querySelector('.ms-device-card').classList.add('is-waiting');
-  els.btnMsStartDeviceLabel.textContent = 'Buat Kode Baru';
-  spawnSkySparkles(els.msDeviceCodeWrap, 5, 'sky');
-  scheduleMsDevicePoll(Number(device.interval || 5) * 1000);
-}
-
-function scheduleMsDevicePoll(delayMs) {
-  if (state.msDevicePollTimer) clearTimeout(state.msDevicePollTimer);
-  const device = state.msDevice;
-  if (!device) return;
-  const deadline = (device.startedAt || Date.now()) + Number(device.expiresIn || 900) * 1000;
-  device.startedAt = device.startedAt || Date.now();
-
-  state.msDevicePollTimer = setTimeout(async () => {
-    if (Date.now() > deadline) {
-      stopMsDevicePolling();
-      els.msDeviceTitle.textContent = 'Kode kedaluwarsa. Buat kode baru.';
-      return;
+function bytesToBase32(bytes) {
+  let bits = 0;
+  let value = 0;
+  let out = '';
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
     }
-    try {
-      const res = await apiFetch('/api/ms-mail/device-poll', {
-        method: 'POST',
-        body: JSON.stringify({
-          deviceCode: device.deviceCode,
-          clientId: device.clientId,
-          tenant: device.tenant,
-          email: device.emailHint || '',
-          folder: state.msFolder || 'all_incoming',
-        }),
-      });
-      if (res.pending) {
-        scheduleMsDevicePoll((Number(device.interval || 5) + (res.slowDown ? 5 : 0)) * 1000);
-        return;
+  }
+  if (bits > 0) {
+    out += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return out;
+}
+
+// Lightweight Protobuf decoder for Google Authenticator `otpauth-migration://offline?data=...` exports.
+function decodeGoogleAuthMigration(uri) {
+  try {
+    const url = new URL(uri);
+    const dataParam = url.searchParams.get('data');
+    if (!dataParam) return [];
+    const normalized = dataParam.replace(/ /g, '+').replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '==='.slice((normalized.length + 3) % 4);
+    const bin = atob(padded);
+    const buf = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+
+    const readVarint = (arr, pos) => {
+      let val = 0;
+      let shift = 0;
+      while (pos < arr.length) {
+        const b = arr[pos++];
+        val |= (b & 0x7f) << shift;
+        if (!(b & 0x80)) break;
+        shift += 7;
       }
-      stopMsDevicePolling();
-      state.msDevice = null;
-      applyMsConnection(res, { email: device.emailHint || '', folder: state.msFolder });
-      els.msDeviceTitle.textContent = 'Login Resmi Microsoft Tanpa Token';
-      els.msDeviceCodeWrap.classList.add('hidden');
-      els.btnMsCopyDeviceCode.classList.add('hidden');
-      els.btnMsOpenDeviceLink.classList.add('hidden');
-      els.btnMsStartDeviceLabel.textContent = 'Buat Kode Login Microsoft';
-      showToast(`Terhubung ke ${state.msEmail}`, 'success');
-      renderMsMessagesList();
-      if (state.msMessages.length > 0 && isDesktopSplitViewport()) openMsMessage(state.msMessages[0].id);
-    } catch (err) {
-      stopMsDevicePolling();
-      els.msmailError.textContent = err.message;
-      els.msmailError.classList.remove('hidden');
-      els.msDeviceTitle.textContent = 'Login gagal. Coba buat kode baru.';
+      return { val, pos };
+    };
+
+    const decoder = new TextDecoder();
+    const parseOtpParam = (slice) => {
+      let p = 0;
+      let secretBytes = null;
+      let name = '';
+      let issuer = '';
+      let algorithm = 'SHA-1';
+      let digits = 6;
+      while (p < slice.length) {
+        const keyInfo = readVarint(slice, p);
+        p = keyInfo.pos;
+        const field = keyInfo.val >>> 3;
+        const wire = keyInfo.val & 7;
+        if (wire === 2) {
+          const lenInfo = readVarint(slice, p);
+          p = lenInfo.pos;
+          const chunk = slice.subarray(p, p + lenInfo.val);
+          p += lenInfo.val;
+          if (field === 1) secretBytes = chunk;
+          else if (field === 2) name = decoder.decode(chunk);
+          else if (field === 3) issuer = decoder.decode(chunk);
+        } else if (wire === 0) {
+          const vInfo = readVarint(slice, p);
+          p = vInfo.pos;
+          if (field === 4) {
+            if (vInfo.val === 2) algorithm = 'SHA-256';
+            else if (vInfo.val === 3) algorithm = 'SHA-512';
+          } else if (field === 5) {
+            digits = vInfo.val === 2 ? 8 : 6;
+          }
+        } else {
+          break;
+        }
+      }
+      if (!secretBytes || secretBytes.length === 0) return null;
+      const secret = bytesToBase32(secretBytes);
+      const label = issuer && name && !name.toLowerCase().startsWith(issuer.toLowerCase())
+        ? `${issuer} (${name})`
+        : name || issuer || 'Akun 2FA';
+      return { label, secret, digits, period: 30, algorithm };
+    };
+
+    const accounts = [];
+    let pos = 0;
+    while (pos < buf.length) {
+      const keyInfo = readVarint(buf, pos);
+      pos = keyInfo.pos;
+      const field = keyInfo.val >>> 3;
+      const wire = keyInfo.val & 7;
+      if (wire === 2) {
+        const lenInfo = readVarint(buf, pos);
+        pos = lenInfo.pos;
+        const chunk = buf.subarray(pos, pos + lenInfo.val);
+        pos += lenInfo.val;
+        if (field === 1) {
+          const acct = parseOtpParam(chunk);
+          if (acct) accounts.push(acct);
+        }
+      } else if (wire === 0) {
+        pos = readVarint(buf, pos).pos;
+      } else {
+        break;
+      }
     }
-  }, delayMs);
+    return accounts;
+  } catch {
+    return [];
+  }
 }
 
-async function startMsDeviceLogin() {
-  els.msmailError.classList.add('hidden');
-  stopMsDevicePolling();
-  await runRefreshWithAnim(els.btnMsStartDevice, async () => {
+let qrOffscreenCanvas = null;
+async function decodeQrFromVideoOrImage(source, width, height) {
+  if (!width || !height) return null;
+
+  if ('BarcodeDetector' in window) {
     try {
-      const res = await apiFetch('/api/ms-mail/device-start', {
-        method: 'POST',
-        body: JSON.stringify({ email: els.inputMsEmail.value.trim() }),
-      });
-      res.startedAt = Date.now();
-      showMsDeviceCode(res);
-    } catch (err) {
-      els.msmailError.textContent = err.message;
-      els.msmailError.classList.remove('hidden');
-    }
-  });
-}
-
-async function fetchMsMessages({ silent = false } = {}) {
-  if (!state.msConnected) return;
-  if (!silent) {
-    state.msLoading = true;
-    renderMsMessagesList();
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const codes = await detector.detect(source);
+      if (codes && codes.length > 0 && codes[0].rawValue) {
+        return String(codes[0].rawValue).trim();
+      }
+    } catch {}
   }
 
-  let autoOpenId = null;
+  try {
+    const jsQR = await loadJsQrLibrary();
+    if (!qrOffscreenCanvas) qrOffscreenCanvas = document.createElement('canvas');
+    const maxDim = 960;
+    const scale = Math.min(1, maxDim / Math.max(width, height));
+    const w = Math.max(1, Math.round(width * scale));
+    const h = Math.max(1, Math.round(height * scale));
+    qrOffscreenCanvas.width = w;
+    qrOffscreenCanvas.height = h;
+    const ctx = qrOffscreenCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(source, 0, 0, w, h);
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const found = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
+    if (found && found.data) return String(found.data).trim();
+  } catch {}
+
+  return null;
+}
+
+function stopQrCamera() {
+  if (state.qrScanRaf) {
+    cancelAnimationFrame(state.qrScanRaf);
+    state.qrScanRaf = null;
+  }
+  if (state.qrStream) {
+    try {
+      state.qrStream.getTracks().forEach((t) => t.stop());
+    } catch {}
+    state.qrStream = null;
+  }
+  if (els.qrCameraVideo) {
+    els.qrCameraVideo.srcObject = null;
+  }
+}
+
+function setQrModalTab(tab) {
+  const next = tab === 'image' ? 'image' : 'camera';
+  state.qrModalTab = next;
+  if (els.tabQrCamera) {
+    els.tabQrCamera.classList.toggle('is-active', next === 'camera');
+    els.tabQrCamera.setAttribute('aria-selected', String(next === 'camera'));
+  }
+  if (els.tabQrImage) {
+    els.tabQrImage.classList.toggle('is-active', next === 'image');
+    els.tabQrImage.setAttribute('aria-selected', String(next === 'image'));
+  }
+  if (els.qrPanelCamera) els.qrPanelCamera.classList.toggle('hidden', next !== 'camera');
+  if (els.qrPanelImage) els.qrPanelImage.classList.toggle('hidden', next !== 'image');
+  if (els.qrScanError) els.qrScanError.classList.add('hidden');
+
+  if (next === 'camera') {
+    startQrCamera();
+  } else {
+    stopQrCamera();
+  }
+}
+
+async function startQrCamera() {
+  stopQrCamera();
+  if (!els.qrCameraVideo || !els.qrCameraOverlay) return;
+
+  els.qrCameraOverlay.classList.remove('hidden');
+  els.qrCameraOverlayMsg.textContent = 'Meminta akses kamera...';
+  if (els.qrCameraStatus) els.qrCameraStatus.textContent = 'Menyiapkan kamera...';
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    els.qrCameraOverlayMsg.textContent = 'Kamera tidak didukung di browser ini. Silakan gunakan tab Upload / Tempel Gambar.';
+    if (els.qrCameraStatus) els.qrCameraStatus.textContent = 'Kamera tidak tersedia';
+    return;
+  }
 
   try {
-    const res = await apiFetch('/api/ms-mail/messages', {
-      method: 'POST',
-      body: JSON.stringify({
-        ...msAuthPayload(),
-        folder: state.msFolder,
-        top: 40,
-      }),
-    });
-
-    if (res.accessToken) state.msAccessToken = res.accessToken;
-    if (res.refreshToken) state.msRefreshToken = res.refreshToken;
-    state.msMessages = res.messages || [];
-    persistMsSession();
-
-    if (state.msSelectedId && !state.msMessages.some((m) => m.id === state.msSelectedId)) {
-      state.msSelectedId = null;
-      state.msSelectedDetail = null;
-      renderMsReader();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: state.qrFacingMode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
     }
 
-    const filtered = getFilteredMsMessages();
-    if (!state.msSelectedId && filtered.length > 0 && isDesktopSplitViewport()) {
-      autoOpenId = filtered[0].id;
+    if (els.twofaQrModal.classList.contains('hidden') || state.qrModalTab !== 'camera') {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
     }
+
+    state.qrStream = stream;
+    els.qrCameraVideo.srcObject = stream;
+    await els.qrCameraVideo.play();
+    els.qrCameraOverlay.classList.add('hidden');
+    if (els.qrCameraStatus) els.qrCameraStatus.textContent = 'Arahkan kamera ke QR Code 2FA...';
+
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const cams = devices.filter((d) => d.kind === 'videoinput');
+      if (els.btnQrSwitchCamera) els.btnQrSwitchCamera.classList.toggle('hidden', cams.length < 2);
+    } catch {}
+
+    if (!('BarcodeDetector' in window)) {
+      loadJsQrLibrary().catch(() => {});
+    }
+
+    let lastScanTs = 0;
+    const scanLoop = async (ts) => {
+      if (!state.qrStream || state.qrModalTab !== 'camera' || els.twofaQrModal.classList.contains('hidden')) return;
+      if (ts - lastScanTs >= 240 && !state.qrBusy && els.qrCameraVideo.readyState >= 2) {
+        lastScanTs = ts;
+        state.qrBusy = true;
+        try {
+          const decoded = await decodeQrFromVideoOrImage(
+            els.qrCameraVideo,
+            els.qrCameraVideo.videoWidth,
+            els.qrCameraVideo.videoHeight
+          );
+          if (decoded) {
+            const ok = await handleQrDecodedText(decoded);
+            if (ok) {
+              state.qrBusy = false;
+              return;
+            }
+          }
+        } finally {
+          state.qrBusy = false;
+        }
+      }
+      state.qrScanRaf = requestAnimationFrame(scanLoop);
+    };
+    state.qrScanRaf = requestAnimationFrame(scanLoop);
   } catch (err) {
-    if (!silent) {
-      showToast(`Gagal memuat ulang inbox Microsoft: ${err.message}`, 'error');
+    const msg =
+      err?.name === 'NotAllowedError'
+        ? 'Izin kamera ditolak. Izinkan akses kamera di browser atau gunakan Upload / Tempel Gambar.'
+        : 'Kamera tidak ditemukan pada perangkat ini. Gunakan tab Upload / Tempel Gambar QR.';
+    els.qrCameraOverlayMsg.textContent = msg;
+    els.qrCameraOverlay.classList.remove('hidden');
+    if (els.qrCameraStatus) els.qrCameraStatus.textContent = 'Kamera tidak aktif';
+  }
+}
+
+async function handleQrDecodedText(rawText) {
+  const clean = String(rawText || '').trim();
+  if (!clean) return false;
+  if (els.qrScanError) els.qrScanError.classList.add('hidden');
+
+  if (/^otpauth-migration:\/\//i.test(clean)) {
+    const accounts = decodeGoogleAuthMigration(clean);
+    if (!accounts.length) {
+      if (els.qrScanError) {
+        els.qrScanError.textContent = 'QR Google Authenticator Export tidak dapat dibaca atau tidak berisi akun TOTP.';
+        els.qrScanError.classList.remove('hidden');
+      }
+      return false;
+    }
+    stopQrCamera();
+    if (accounts.length === 1) {
+      const a = accounts[0];
+      els.input2faLabel.value = a.label;
+      els.input2faSecret.value = a.secret;
+      closeTwoFaQrModal();
+      await activateTwoFaEntry(a);
+      showToast(`QR Google Authenticator "${a.label}" berhasil dipindai!`, 'success');
+      return true;
+    }
+    state.qrMigrationAccounts = accounts;
+    if (els.qrMigrationResult && els.qrMigrationList && els.qrMigrationTitle) {
+      els.qrMigrationTitle.textContent = `Ditemukan ${accounts.length} akun 2FA dari Google Authenticator`;
+      els.qrMigrationList.innerHTML = accounts
+        .map(
+          (a, i) => `
+            <div class="qr-migration-item">
+              <span><strong>${escapeHtml(a.label)}</strong> · <code class="mono">${escapeHtml(maskSecretHint(a.secret))}</code></span>
+              <button type="button" class="btn btn-soft btn-sm" data-qr-pick-idx="${i}">Pakai</button>
+            </div>
+          `
+        )
+        .join('');
+      els.qrMigrationResult.classList.remove('hidden');
+    }
+    return true;
+  }
+
+  const parsed = parseClientTotpInput(clean, els.input2faLabel?.value || '');
+  if (!parsed.valid) {
+    if (els.qrScanError) {
+      els.qrScanError.textContent = `QR terbaca, tetapi bukan kode setup 2FA (otpauth:// atau Base32): ${parsed.error}`;
+      els.qrScanError.classList.remove('hidden');
+    }
+    return false;
+  }
+
+  stopQrCamera();
+  els.input2faLabel.value = parsed.label || els.input2faLabel.value || '';
+  els.input2faSecret.value = parsed.secret;
+  els.twofaError?.classList.add('hidden');
+  closeTwoFaQrModal();
+  await activateTwoFaEntry(parsed);
+  spawnSkySparkles(els.btn2faScanQr, 6, 'sky');
+  showToast(`QR 2FA "${parsed.label || 'Akun 2FA'}" berhasil dipindai! Klik Simpan jika ingin menyimpannya.`, 'success');
+  return true;
+}
+
+async function handleQrImageFile(file) {
+  if (!file || !file.type.startsWith('image/')) {
+    if (els.qrScanError) {
+      els.qrScanError.textContent = 'File harus berupa gambar (PNG, JPG, WebP, dll.).';
+      els.qrScanError.classList.remove('hidden');
+    }
+    return;
+  }
+  if (els.qrScanError) els.qrScanError.classList.add('hidden');
+  if (els.qrMigrationResult) els.qrMigrationResult.classList.add('hidden');
+
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error('Gambar tidak dapat dibaca.'));
+      img.src = url;
+    });
+    if (els.qrUploadPreviewImg && els.qrUploadPreview) {
+      els.qrUploadPreviewImg.src = url;
+      els.qrUploadPreview.classList.remove('hidden');
+    }
+    const decoded = await decodeQrFromVideoOrImage(img, img.naturalWidth, img.naturalHeight);
+    if (!decoded) {
+      if (els.qrScanError) {
+        els.qrScanError.textContent = 'Tidak ditemukan QR Code yang jelas pada gambar tersebut. Pastikan QR tidak terpotong atau buram.';
+        els.qrScanError.classList.remove('hidden');
+      }
+      return;
+    }
+    await handleQrDecodedText(decoded);
+  } catch (err) {
+    if (els.qrScanError) {
+      els.qrScanError.textContent = err.message || 'Gagal membaca gambar QR.';
+      els.qrScanError.classList.remove('hidden');
     }
   } finally {
-    state.msLoading = false;
-    renderMsMessagesList();
-  }
-
-  if (autoOpenId) {
-    openMsMessage(autoOpenId);
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
   }
 }
 
-async function openMsMessage(messageId) {
-  if (!state.msConnected || !messageId) return;
+async function importAllQrMigrationAccounts() {
+  const list = state.qrMigrationAccounts || [];
+  if (!list.length) return;
+  const saveToCloud = state.userAuthenticated && state.twoFaSaveScope !== 'local';
+  try {
+    if (saveToCloud) {
+      await migrateLocalKeysToCloud(list, { silentToast: true });
+      showToast(`${list.length} akun 2FA berhasil diimpor ke Semua Perangkat!`, 'success');
+    } else {
+      for (const a of list) {
+        const clean = cleanBase32Client(a.secret);
+        if (!state.twoFaSaved.some((k) => cleanBase32Client(k.secret) === clean)) {
+          state.twoFaSaved.unshift({
+            id: `2fa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+            label: a.label,
+            secret: a.secret,
+            digits: a.digits || 6,
+            period: a.period || 30,
+            algorithm: a.algorithm || 'SHA-1',
+            createdAt: Date.now(),
+          });
+        }
+      }
+      persistSavedTwoFa();
+      await renderSavedTwoFaList();
+      showToast(`${list.length} akun 2FA berhasil disimpan ke perangkat ini!`, 'success');
+    }
+    await activateTwoFaEntry(list[0]);
+    closeTwoFaQrModal();
+  } catch (err) {
+    showToast(`Gagal mengimpor akun 2FA: ${err.message}`, 'error');
+  }
+}
 
-  state.msSelectedId = messageId;
-  state.msAllowImages = true;
-  els.msmailWorkspace.classList.add('is-reading');
-  renderMsMessagesList();
+function openTwoFaQrModal(initialTab = 'camera') {
+  if (!els.twofaQrModal) return;
+  state.lastFocusedBeforeModal = document.activeElement;
+  state.qrMigrationAccounts = [];
+  if (els.qrMigrationResult) els.qrMigrationResult.classList.add('hidden');
+  if (els.qrUploadPreview) els.qrUploadPreview.classList.add('hidden');
+  if (els.qrScanError) els.qrScanError.classList.add('hidden');
+  els.twofaQrModal.classList.remove('hidden');
+  setQrModalTab(initialTab);
+}
 
-  els.msmailEmpty.classList.add('hidden');
-  els.msmailReader.classList.remove('hidden');
-  els.msmailReader.innerHTML = '<div class="state-panel"><h3>Memuat Isi Pesan Outlook...</h3></div>';
+function closeTwoFaQrModal() {
+  stopQrCamera();
+  if (els.twofaQrModal) els.twofaQrModal.classList.add('hidden');
+  if (els.inputQrFile) els.inputQrFile.value = '';
+  if (state.lastFocusedBeforeModal && typeof state.lastFocusedBeforeModal.focus === 'function') {
+    state.lastFocusedBeforeModal.focus();
+  }
+}
+
+/* =========================================================
+ * ADMIN SUBSCRIPTIONS, ORDER APPROVAL, USER PLANS & QRIS CONFIG
+ * ========================================================= */
+async function loadAdminSubscriptions({ silent = false } = {}) {
+  if (!state.adminAuthenticated) return;
+  try {
+    const res = await apiFetch('/api/admin/subscriptions', { admin: true });
+    state.adminOrders = res.orders || [];
+    state.adminUsers = res.users || [];
+    state.adminSubStats = res.stats || null;
+    if (res.qrisConfig) {
+      state.qrisConfig = res.qrisConfig;
+      state.adminQrisDraft = { ...res.qrisConfig };
+    }
+    renderAdminSubscriptions();
+  } catch (err) {
+    if (err.status === 401) handleAdminSessionExpired();
+    else if (!silent) showToast(`Gagal memuat data langganan: ${err.message}`, 'error');
+  }
+}
+
+function syncAdminQrisFormUI() {
+  const d = state.adminQrisDraft || state.qrisConfig;
+  if (!d) return;
+  if (els.adminQrisPremiumPreview) els.adminQrisPremiumPreview.src = d.premiumQrisUrl || '/assets/qris-amc.png';
+  if (els.adminQrisUltraPreview) els.adminQrisUltraPreview.src = d.ultraQrisUrl || '/assets/qris-amc.png';
+  if (els.checkQrisPremiumExact) els.checkQrisPremiumExact.checked = Boolean(d.premiumQrisIsExact);
+  if (els.checkQrisUltraExact) els.checkQrisUltraExact.checked = Boolean(d.ultraQrisIsExact);
+  if (els.inputAdminWaCs) els.inputAdminWaCs.value = d.waCs || '6285117120101';
+
+  if (els.adminQrisPremiumBadge) {
+    const isCustom = d.premiumQrisUrl && d.premiumQrisUrl !== '/assets/qris-amc.png';
+    els.adminQrisPremiumBadge.textContent = isCustom
+      ? d.premiumQrisIsExact
+        ? 'QRIS Khusus 49k (Otomatis)'
+        : 'QRIS Khusus Terpasang'
+      : 'QRIS Default AMC';
+    els.adminQrisPremiumBadge.className = `badge ${isCustom ? 'badge-otp' : 'badge-brand'}`;
+  }
+  if (els.adminQrisUltraBadge) {
+    const isCustom = d.ultraQrisUrl && d.ultraQrisUrl !== '/assets/qris-amc.png';
+    els.adminQrisUltraBadge.textContent = isCustom
+      ? d.ultraQrisIsExact
+        ? 'QRIS Khusus 499k (Otomatis)'
+        : 'QRIS Khusus Terpasang'
+      : 'QRIS Default AMC';
+    els.adminQrisUltraBadge.className = `badge ${isCustom ? 'badge-otp' : 'badge-brand'}`;
+  }
+}
+
+function renderAdminSubscriptions() {
+  const st = state.adminSubStats || {};
+  if (els.adminStatPendingOrders) els.adminStatPendingOrders.textContent = String(st.pendingOrders || 0);
+  if (els.adminStatTotalUsers) els.adminStatTotalUsers.textContent = String(st.totalUsers || 0);
+  if (els.adminStatPremiumUsers) els.adminStatPremiumUsers.textContent = String(st.premiumUsers || 0);
+  if (els.adminStatUltraUsers) els.adminStatUltraUsers.textContent = String(st.ultraUsers || 0);
+  if (els.adminSideOrders) els.adminSideOrders.textContent = String(st.pendingOrders || 0);
+
+  if (els.adminOrdersTbody) {
+    if (!state.adminOrders.length) {
+      els.adminOrdersTbody.innerHTML =
+        '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">Belum ada pesanan langganan masuk.</td></tr>';
+    } else {
+      els.adminOrdersTbody.innerHTML = state.adminOrders
+        .map((o) => {
+          const meta = ORDER_STATUS_META[o.status] || ORDER_STATUS_META.pending;
+          const canAct = o.status === 'pending' || o.status === 'waiting_confirmation';
+          const modeTxt = o.customDomainMode === 'own_domain' ? 'Domain Sendiri' : 'Bantu Beli & Setup';
+          return `
+            <tr>
+              <td>
+                <strong class="mono">${escapeHtml(o.invoiceCode)}</strong>
+                <div class="field-hint" style="margin:2px 0 0;">${formatRelativeTime(o.createdAt)}</div>
+              </td>
+              <td>
+                <strong class="mono">@${escapeHtml(o.username)}</strong>
+                ${o.whatsapp ? `<div class="field-hint" style="margin:2px 0 0;">WA: ${escapeHtml(o.whatsapp)}</div>` : ''}
+              </td>
+              <td>
+                <span class="plan-pill is-${o.planCode}">${escapeHtml(o.planCode === 'ultra' ? 'ULTRA' : 'PREMIUM')}</span>
+                <div class="mono" style="font-weight:800;margin-top:3px;">${formatRupiah(o.amountIdr)}</div>
+              </td>
+              <td style="min-width:190px;">
+                ${
+                  o.customDomain
+                    ? `<div class="mono" style="font-weight:800;">${escapeHtml(o.customDomain)}</div><div class="field-hint" style="margin:2px 0 0;">${modeTxt}</div>`
+                    : '<span style="color:var(--text-muted);">Semua domain web</span>'
+                }
+                ${o.paymentNote ? `<div class="field-hint" style="margin:3px 0 0;color:var(--otp-text);">Bayar: ${escapeHtml(o.paymentNote)}</div>` : ''}
+                ${o.notes ? `<div class="field-hint" style="margin:2px 0 0;">Note: ${escapeHtml(o.notes)}</div>` : ''}
+              </td>
+              <td><span class="badge ${meta.cls}">${escapeHtml(meta.label)}</span></td>
+              <td style="text-align:right;white-space:nowrap;">
+                <div class="table-actions">
+                  ${
+                    canAct
+                      ? `<button type="button" class="btn btn-primary btn-sm" data-admin-order-approve="${escapeHtml(o.id)}" data-admin-order-domain="${escapeHtml(o.customDomain || '')}" data-admin-order-plan="${escapeHtml(o.planCode)}" data-admin-order-user="${escapeHtml(o.username)}">Approve &amp; Aktifkan</button>
+                         <button type="button" class="btn btn-sm btn-danger-outline" data-admin-order-reject="${escapeHtml(o.id)}">Tolak</button>`
+                      : '<span style="font-size:0.76rem;color:var(--text-muted);">Selesai</span>'
+                  }
+                </div>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  if (els.adminUsersTbody) {
+    if (!state.adminUsers.length) {
+      els.adminUsersTbody.innerHTML =
+        '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:20px;">Belum ada akun publik terdaftar.</td></tr>';
+    } else {
+      els.adminUsersTbody.innerHTML = state.adminUsers
+        .map((u) => {
+          const plan = u.plan || 'free';
+          const quotaTxt = plan === 'free' ? `${u.monthlyUsed || 0} / 10 bln ini` : `${u.monthlyUsed || 0} (Unlimited)`;
+          const domsTxt = u.customDomains?.length
+            ? u.customDomains.map((d) => `<code class="mono">${escapeHtml(d)}</code>`).join(', ')
+            : '<span style="color:var(--text-muted);">-</span>';
+          return `
+            <tr>
+              <td>
+                <strong>${escapeHtml(u.displayName || u.username)}</strong>
+                <div class="field-hint mono" style="margin:2px 0 0;">@${escapeHtml(u.username)} · ${u.mailboxCount || 0} email</div>
+              </td>
+              <td>
+                <span class="plan-pill is-${plan}">${plan === 'ultra' ? 'ULTRA' : plan === 'premium' ? 'PREMIUM' : 'FREE'}</span>
+                ${u.planExpiresAt ? `<div class="field-hint" style="margin:2px 0 0;">s/d ${formatExpiryDateId(u.planExpiresAt)}</div>` : ''}
+              </td>
+              <td class="mono">${quotaTxt}</td>
+              <td>${domsTxt}</td>
+              <td style="text-align:right;white-space:nowrap;">
+                <button type="button" class="btn btn-soft btn-sm" data-admin-edit-user-plan="${escapeHtml(u.id)}">Ubah Paket</button>
+              </td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  syncAdminQrisFormUI();
+}
+
+async function handleApproveAdminOrder(btn) {
+  const orderId = btn.dataset.adminOrderApprove;
+  const planCode = btn.dataset.adminOrderPlan;
+  const username = btn.dataset.adminOrderUser;
+  const requestedDomain = btn.dataset.adminOrderDomain || '';
+
+  const ok = await amcConfirm({
+    title: 'Approve & Aktifkan Paket?',
+    message:
+      planCode === 'ultra'
+        ? `Akun @${username} akan langsung di-upgrade ke Ultra Custom Domain (1 tahun) dan domain "${requestedDomain}" akan langsung terdaftar aktif & eksklusif untuk akun ini.`
+        : `Akun @${username} akan langsung di-upgrade ke AMC Mail Premium (30 hari, unlimited email & semua domain).`,
+    confirmText: 'Ya, Aktifkan Paket',
+    cancelText: 'Batal',
+    danger: false,
+  });
+  if (!ok) return;
 
   try {
-    const res = await apiFetch('/api/ms-mail/message', {
+    const res = await apiFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/approve`, {
       method: 'POST',
-      body: JSON.stringify({
-        ...msAuthPayload(),
-        messageId,
-      }),
+      admin: true,
+      body: JSON.stringify({ customDomain: requestedDomain }),
     });
-    if (state.msSelectedId !== messageId) return;
-    if (res.accessToken) state.msAccessToken = res.accessToken;
-    if (res.refreshToken) state.msRefreshToken = res.refreshToken;
-    persistMsSession();
-
-    state.msSelectedDetail = res.email;
-    state.msReaderTab = res.email.htmlBody ? 'html' : 'text';
-
-    const row = state.msMessages.find((m) => m.id === messageId);
-    if (row) row.isRead = true;
-
-    renderMsMessagesList();
-    renderMsReader();
+    state.adminOrders = res.orders || [];
+    state.adminUsers = res.users || [];
+    state.adminSubStats = res.stats || null;
+    renderAdminSubscriptions();
+    await Promise.all([loadAdminDomains(), refreshPublicDomains()]);
+    showToast(
+      `Pesanan disetujui! Paket @${username} aktif${res.assignedDomain ? ` + domain ${res.assignedDomain}` : ''}.`,
+      'success'
+    );
   } catch (err) {
-    els.msmailReader.innerHTML = `
-      <div class="state-panel">
-        <h3 class="state-error-title">Gagal Membuka Pesan Outlook</h3>
-        <p>${escapeHtml(err.message)}</p>
-      </div>
-    `;
+    showToast(`Gagal approve pesanan: ${err.message}`, 'error');
   }
 }
 
-function disconnectMsMailbox() {
-  stopMsDevicePolling();
-  state.msConnected = false;
-  state.msEmail = '';
-  state.msDisplayName = '';
-  state.msClientId = '';
-  state.msAccessToken = '';
-  state.msRefreshToken = '';
-  state.msPassword = '';
-  state.msTransport = 'graph';
-  state.msImapHost = '';
-  state.msImapPort = 993;
-  state.msFolders = [];
-  state.msFolder = 'all_incoming';
-  state.msSearchQuery = '';
-  state.msMessages = [];
-  state.msSelectedId = null;
-  state.msSelectedDetail = null;
+async function handleRejectAdminOrder(orderId) {
+  const ok = await amcConfirm({
+    title: 'Tolak Pesanan Ini?',
+    message: 'Status pesanan akan diubah menjadi Ditolak.',
+    confirmText: 'Tolak Pesanan',
+    cancelText: 'Batal',
+  });
+  if (!ok) return;
+  try {
+    const res = await apiFetch(`/api/admin/orders/${encodeURIComponent(orderId)}/reject`, {
+      method: 'POST',
+      admin: true,
+      body: JSON.stringify({ adminNote: 'Pembayaran belum ditemukan / dibatalkan Admin.' }),
+    });
+    state.adminOrders = res.orders || [];
+    state.adminUsers = res.users || [];
+    state.adminSubStats = res.stats || null;
+    renderAdminSubscriptions();
+    showToast('Pesanan ditolak.');
+  } catch (err) {
+    showToast(`Gagal menolak pesanan: ${err.message}`, 'error');
+  }
+}
 
-  try { sessionStorage.removeItem(STORAGE_KEYS.msSession); } catch {}
+function openAdminUserPlanModal(userId) {
+  const user = (state.adminUsers || []).find((u) => u.id === userId);
+  if (!user || !els.adminUserPlanModal) return;
+  state.lastFocusedBeforeModal = document.activeElement;
+  els.inputAdminPlanUserid.value = user.id;
+  els.adminPlanUserCaption.textContent = `Atur paket langganan untuk @${user.username} (${user.displayName || user.username}).`;
+  els.selectAdminUserPlan.value = user.plan || 'free';
+  els.inputAdminPlanDays.value = user.plan === 'ultra' ? '365' : '30';
+  els.inputAdminPlanDomain.value = (user.customDomains || [])[0] || '';
+  els.adminUserPlanError.classList.add('hidden');
+  syncAdminUserPlanModalFields();
+  els.adminUserPlanModal.classList.remove('hidden');
+}
 
-  els.inputMsCombo.value = '';
-  els.inputMsEmail.value = '';
-  els.inputMsPassword.value = '';
-  els.inputMsSearch.value = '';
-  els.msmailError.classList.add('hidden');
-  els.msmailActiveLabel.textContent = 'Belum terhubung';
-  els.btnMsRefresh.disabled = true;
-  els.btnMsCopyAddr.classList.add('hidden');
-  els.btnMsDisconnect.classList.add('hidden');
-  els.msmailWorkspace.classList.remove('is-reading');
+function closeAdminUserPlanModal() {
+  if (els.adminUserPlanModal) els.adminUserPlanModal.classList.add('hidden');
+  if (state.lastFocusedBeforeModal && typeof state.lastFocusedBeforeModal.focus === 'function') {
+    state.lastFocusedBeforeModal.focus();
+  }
+}
 
-  updateMsDetectStrip();
-  syncMsFolderOptions();
-  renderMsMessagesList();
-  renderMsReader();
-  showToast('Koneksi kotak masuk Microsoft diputuskan.');
+function syncAdminUserPlanModalFields() {
+  const p = els.selectAdminUserPlan?.value || 'free';
+  if (els.fieldAdminPlanDays) els.fieldAdminPlanDays.classList.toggle('hidden', p === 'free');
+  if (els.fieldAdminPlanDomain) els.fieldAdminPlanDomain.classList.toggle('hidden', p !== 'ultra');
+  if (els.inputAdminPlanDays) {
+    if (p === 'ultra' && Number(els.inputAdminPlanDays.value) < 60) els.inputAdminPlanDays.value = '365';
+    else if (p === 'premium' && Number(els.inputAdminPlanDays.value) > 90) els.inputAdminPlanDays.value = '30';
+  }
+}
+
+async function submitAdminUserPlan(e) {
+  e.preventDefault();
+  const userId = els.inputAdminPlanUserid.value;
+  const plan = els.selectAdminUserPlan.value;
+  const durationDays = Number(els.inputAdminPlanDays.value || (plan === 'ultra' ? 365 : 30));
+  const customDomain = String(els.inputAdminPlanDomain.value || '').trim().toLowerCase();
+  els.adminUserPlanError.classList.add('hidden');
+
+  try {
+    const res = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/plan`, {
+      method: 'PATCH',
+      admin: true,
+      body: JSON.stringify({ plan, durationDays, customDomain }),
+    });
+    state.adminOrders = res.orders || [];
+    state.adminUsers = res.users || [];
+    state.adminSubStats = res.stats || null;
+    closeAdminUserPlanModal();
+    renderAdminSubscriptions();
+    await Promise.all([loadAdminDomains(), refreshPublicDomains()]);
+    showToast('Paket pengguna berhasil diperbarui!', 'success');
+  } catch (err) {
+    els.adminUserPlanError.textContent = err.message;
+    els.adminUserPlanError.classList.remove('hidden');
+  }
+}
+
+async function compressQrisImageFile(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((resolve, reject) => {
+      img.onload = resolve;
+      img.onerror = () => reject(new Error('File gambar QRIS tidak valid.'));
+      img.src = url;
+    });
+    const maxDim = 760;
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    let dataUrl = canvas.toDataURL('image/webp', 0.88);
+    if (!dataUrl.startsWith('data:image/webp') || dataUrl.length > 600000) {
+      dataUrl = canvas.toDataURL('image/png');
+    }
+    return dataUrl;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function submitAdminQrisForm(e) {
+  e.preventDefault();
+  if (els.btnAdminSaveQris) {
+    els.btnAdminSaveQris.disabled = true;
+    els.btnAdminSaveQris.textContent = 'Menyimpan...';
+  }
+  try {
+    const payload = {
+      premiumQrisUrl: state.adminQrisDraft.premiumQrisUrl || '/assets/qris-amc.png',
+      premiumQrisIsExact: Boolean(els.checkQrisPremiumExact?.checked),
+      ultraQrisUrl: state.adminQrisDraft.ultraQrisUrl || '/assets/qris-amc.png',
+      ultraQrisIsExact: Boolean(els.checkQrisUltraExact?.checked),
+      waCs: String(els.inputAdminWaCs?.value || '6285117120101').trim(),
+    };
+    const res = await apiFetch('/api/admin/qris-config', {
+      method: 'PATCH',
+      admin: true,
+      body: JSON.stringify(payload),
+    });
+    state.qrisConfig = res.qrisConfig;
+    state.adminQrisDraft = { ...res.qrisConfig };
+    syncAdminQrisFormUI();
+    renderPaymentPanel();
+    showToast('Pengaturan QRIS otomatis & WhatsApp CS disimpan!', 'success');
+  } catch (err) {
+    showToast(`Gagal menyimpan QRIS: ${err.message}`, 'error');
+  } finally {
+    if (els.btnAdminSaveQris) {
+      els.btnAdminSaveQris.disabled = false;
+      els.btnAdminSaveQris.textContent = 'Simpan Pengaturan QRIS';
+    }
+  }
 }
 
 async function loadAdminMailboxes() {
@@ -3741,6 +4710,16 @@ function renderAdminDomainsTable() {
         ? '<span class="badge badge-otp">Terkoneksi</span>'
         : '<span class="badge badge-neutral">Menunggu MX</span>';
       const defaultBadge = d.isDefault ? '<span class="badge badge-brand">Default</span>' : '';
+      const tierCell =
+        d.tier === 'custom'
+          ? `<div style="display:flex;flex-direction:column;gap:3px;">
+               <span class="plan-pill is-custom">CUSTOM</span>
+               ${d.ownerUsername ? `<span class="field-hint mono" style="margin:0;">@${escapeHtml(d.ownerUsername)}</span>` : ''}
+             </div>`
+          : `<select class="select-input table-control" style="min-width:126px;" data-dd-kind="type" data-dd-title="Paket Domain" data-domain-tier-id="${d.id}">
+               <option value="free" ${d.tier === 'free' ? 'selected' : ''}>Gratis (Free)</option>
+               <option value="premium" ${d.tier !== 'free' ? 'selected' : ''}>Premium+</option>
+             </select>`;
 
       return `
         <tr>
@@ -3751,6 +4730,7 @@ function renderAdminDomainsTable() {
               ${mxBadge}
             </div>
           </td>
+          <td>${tierCell}</td>
           <td>
             <select class="select-input table-control" style="min-width:120px;" data-dd-kind="status" data-dd-title="Status Domain" data-domain-status-id="${d.id}">
               <option value="active" ${d.status === 'active' ? 'selected' : ''}>Aktif</option>
@@ -4353,12 +5333,15 @@ function closeSentDetailModal() {
 }
 
 async function refreshPublicDomains() {
-  const domRes = await apiFetch('/api/domains');
-  state.domains = domRes.domains;
+  const domRes = await apiFetch('/api/domains', { withOptionalUser: true, withOptionalAdmin: true });
+  state.domains = domRes.domains || [];
   state.defaultDomain = domRes.defaultDomain;
   state.retentionHours = domRes.retentionHours;
   state.blockedUsernames = domRes.blockedUsernames || [];
+  state.freeDomains = domRes.freeDomains || [];
   renderDomainControls();
+  renderUserMailboxStrip();
+  renderPricingPage();
 }
 
 function handleAdminSessionExpired() {
@@ -4536,7 +5519,7 @@ function bindEvents() {
     state.publicTool = resolveToolFromLocation();
     if (state.adminAuthenticated) {
       if (state.publicTool === '2fa') state.adminView = 'tool-2fa';
-      else if (state.publicTool === 'msmail') state.adminView = 'tool-msmail';
+      else if (state.publicTool === 'pricing') state.adminView = 'tool-pricing';
     }
     syncModeShell({ animateNav: true });
     const shareParam = new URLSearchParams(window.location.search).get('share') || '';
@@ -4591,12 +5574,17 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (activeDropdown) return;
+    if (els.twofaQrModal && !els.twofaQrModal.classList.contains('hidden')) {
+      closeTwoFaQrModal();
+      return;
+    }
+    if (els.adminUserPlanModal && !els.adminUserPlanModal.classList.contains('hidden')) {
+      closeAdminUserPlanModal();
+      return;
+    }
     if (!els.adminModal.classList.contains('hidden')) return;
     if (els.mailWorkspace.classList.contains('is-reading')) {
       els.mailWorkspace.classList.remove('is-reading');
-    }
-    if (els.msmailWorkspace.classList.contains('is-reading')) {
-      els.msmailWorkspace.classList.remove('is-reading');
     }
     if (els.adminCatchallWorkspace.classList.contains('is-reading')) {
       els.adminCatchallWorkspace.classList.remove('is-reading');
@@ -4664,8 +5652,6 @@ function bindEvents() {
     if (backBtn) {
       if (backBtn.dataset.mobileBack === 'admin') {
         els.adminCatchallWorkspace.classList.remove('is-reading');
-      } else if (backBtn.dataset.mobileBack === 'msmail') {
-        els.msmailWorkspace.classList.remove('is-reading');
       } else {
         els.mailWorkspace.classList.remove('is-reading');
       }
@@ -4686,10 +5672,6 @@ function bindEvents() {
         state.adminReaderTab = chosenId;
         renderAdminCatchallReader();
         container = els.adminCatchallReader;
-      } else if (tabBtn.dataset.tabMode === 'msmail') {
-        state.msReaderTab = chosenId;
-        renderMsReader();
-        container = els.msmailReader;
       } else {
         state.readerTab = chosenId;
         renderPublicReader();
@@ -4704,9 +5686,6 @@ function bindEvents() {
       if (imgBtn.dataset.toggleImages === 'admin') {
         state.adminAllowImages = !state.adminAllowImages;
         renderAdminCatchallReader();
-      } else if (imgBtn.dataset.toggleImages === 'msmail') {
-        state.msAllowImages = !state.msAllowImages;
-        renderMsReader();
       } else {
         state.allowExternalImages = !state.allowExternalImages;
         renderPublicReader();
@@ -4777,7 +5756,6 @@ function bindEvents() {
 
   els.readerContent.addEventListener('click', handleReaderClick);
   els.adminCatchallReader.addEventListener('click', handleReaderClick);
-  els.msmailReader.addEventListener('click', handleReaderClick);
 
   /* 2FA TOTP Authenticator Events */
   els.twofaForm.addEventListener('submit', async (e) => {
@@ -5114,126 +6092,339 @@ function bindEvents() {
     }
   });
 
-  /* Microsoft / Outlook Mail Reader Events (Email + Password) */
-  document.querySelectorAll('[data-ms-mode]').forEach((btn) => {
-    btn.addEventListener('click', () => setMsMode(btn.getAttribute('data-ms-mode')));
-  });
+  /* Profile Modal -> Pricing shortcut */
+  if (els.btnProfileOpenPricing) {
+    els.btnProfileOpenPricing.addEventListener('click', () => {
+      closeUserAuthModal();
+      setPublicTool('pricing', { pushHistory: true });
+    });
+  }
 
-  els.btnMsTogglePass.addEventListener('click', () => {
-    const show = els.inputMsPassword.type === 'password';
-    els.inputMsPassword.type = show ? 'text' : 'password';
-    els.btnMsTogglePass.classList.toggle('is-awake', show);
-    els.btnMsTogglePass.setAttribute('aria-pressed', String(show));
-  });
-
-  els.btnMsImapToggle.addEventListener('click', () => {
-    const hiddenNow = els.msImapAdvRow.classList.toggle('hidden');
-    els.btnMsImapToggle.setAttribute('aria-expanded', String(!hiddenNow));
-  });
-
-  els.inputMsEmail.addEventListener('input', () => {
-    els.msmailError.classList.add('hidden');
-    const v = els.inputMsEmail.value;
-    if (/[|;\t]|----/.test(v) || (v.includes(':') && v.includes('@'))) {
-      const det = detectMsComboClient(v);
-      if (det.email && det.password) {
-        els.inputMsEmail.value = det.email;
-        els.inputMsPassword.value = det.password;
-        showToast('Email & password terisi otomatis.');
+  /* Self-Service Public Mailbox Creation Events */
+  if (els.btnInboxOpenRegister) {
+    els.btnInboxOpenRegister.addEventListener('click', () => {
+      openUserAuthModal({ tab: 'register' });
+    });
+  }
+  if (els.btnInboxViewPlans) {
+    els.btnInboxViewPlans.addEventListener('click', () => {
+      setPublicTool('pricing', { pushHistory: true });
+    });
+  }
+  if (els.btnInboxUpgradePlan) {
+    els.btnInboxUpgradePlan.addEventListener('click', () => {
+      setPublicTool('pricing', { pushHistory: true });
+    });
+  }
+  if (els.btnUserRandomMb) {
+    els.btnUserRandomMb.addEventListener('click', () => {
+      if (els.inputUserNewMb) {
+        els.inputUserNewMb.value = generateRandomUsername();
+        els.inputUserNewMb.focus();
       }
-    }
-    updateMsDetectStrip();
-  });
-  els.inputMsPassword.addEventListener('input', () => {
-    els.msmailError.classList.add('hidden');
-    updateMsDetectStrip();
-  });
-  els.inputMsCombo.addEventListener('input', () => {
-    els.msmailError.classList.add('hidden');
-    updateMsDetectStrip();
-  });
-
-  els.msmailConnectForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    if (state.msMode === 'device') {
-      startMsDeviceLogin();
-      return;
-    }
-    if (state.msMode === 'combo') {
-      const raw = els.inputMsCombo.value.trim();
-      if (!raw) {
-        els.msmailError.textContent = 'Tempel email:password terlebih dahulu.';
-        els.msmailError.classList.remove('hidden');
-        els.inputMsCombo.focus();
+      if (els.userCreateMbError) els.userCreateMbError.classList.add('hidden');
+    });
+  }
+  if (els.inputUserNewMb) {
+    els.inputUserNewMb.addEventListener('input', () => {
+      if (els.userCreateMbError) els.userCreateMbError.classList.add('hidden');
+    });
+  }
+  if (els.selectUserNewDomain) {
+    els.selectUserNewDomain.addEventListener('change', () => {
+      if (els.userCreateMbError) els.userCreateMbError.classList.add('hidden');
+    });
+  }
+  if (els.userCreateMailForm) {
+    els.userCreateMailForm.addEventListener('submit', handleCreateUserMailbox);
+  }
+  if (els.userMyMailboxesList) {
+    els.userMyMailboxesList.addEventListener('click', (e) => {
+      const openBtn = e.target.closest('[data-user-mb-open]');
+      if (openBtn) {
+        const addr = openBtn.dataset.userMbOpen || '';
+        const [u, d] = addr.split('@');
+        if (u && d) {
+          setActiveAddress(u, d);
+          renderUserMyMailboxes();
+          els.mailWorkspace?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
         return;
       }
-      connectMsMailbox({ combo: raw, folder: state.msFolder || 'all_incoming' });
-      return;
+      const delBtn = e.target.closest('[data-user-mb-del]');
+      if (delBtn) {
+        deleteOwnMailbox(delBtn.dataset.userMbDel, delBtn.dataset.userMbAddr || '');
+      }
+    });
+  }
+
+  /* 2FA QR Scanner Modal Events (Camera + Upload / Drag-Drop / Clipboard Paste) */
+  if (els.btn2faScanQr) {
+    els.btn2faScanQr.addEventListener('click', () => openTwoFaQrModal('camera'));
+  }
+  if (els.btnCloseTwofaQr) {
+    els.btnCloseTwofaQr.addEventListener('click', closeTwoFaQrModal);
+  }
+  if (els.twofaQrModal) {
+    els.twofaQrModal.addEventListener('click', (e) => {
+      if (e.target === els.twofaQrModal) closeTwoFaQrModal();
+    });
+  }
+  if (els.tabQrCamera) {
+    els.tabQrCamera.addEventListener('click', () => setQrModalTab('camera'));
+  }
+  if (els.tabQrImage) {
+    els.tabQrImage.addEventListener('click', () => setQrModalTab('image'));
+  }
+  if (els.btnQrFallbackUpload) {
+    els.btnQrFallbackUpload.addEventListener('click', () => setQrModalTab('image'));
+  }
+  if (els.btnQrSwitchCamera) {
+    els.btnQrSwitchCamera.addEventListener('click', () => {
+      state.qrFacingMode = state.qrFacingMode === 'environment' ? 'user' : 'environment';
+      startQrCamera();
+    });
+  }
+  if (els.inputQrFile) {
+    els.inputQrFile.addEventListener('change', async () => {
+      const file = els.inputQrFile.files?.[0];
+      if (file) {
+        await handleQrImageFile(file);
+        els.inputQrFile.value = '';
+      }
+    });
+  }
+  if (els.qrDropzone) {
+    els.qrDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      els.qrDropzone.classList.add('is-dragover');
+    });
+    els.qrDropzone.addEventListener('dragleave', () => {
+      els.qrDropzone.classList.remove('is-dragover');
+    });
+    els.qrDropzone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      els.qrDropzone.classList.remove('is-dragover');
+      const file = e.dataTransfer?.files?.[0];
+      if (file) await handleQrImageFile(file);
+    });
+  }
+  document.addEventListener('paste', async (e) => {
+    if (!els.twofaQrModal || els.twofaQrModal.classList.contains('hidden')) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of items) {
+      if (item.type && item.type.startsWith('image/')) {
+        e.preventDefault();
+        const blob = item.getAsFile();
+        if (blob) {
+          if (state.qrModalTab !== 'image') setQrModalTab('image');
+          await handleQrImageFile(blob);
+        }
+        return;
+      }
     }
-    const email = els.inputMsEmail.value.trim();
-    const password = els.inputMsPassword.value;
-    if (!email || !password) {
-      els.msmailError.textContent = 'Isi Email dan Password terlebih dahulu.';
-      els.msmailError.classList.remove('hidden');
-      (email ? els.inputMsPassword : els.inputMsEmail).focus();
-      return;
-    }
-    connectMsMailbox({
-      email,
-      password,
-      imapHost: els.inputMsImapHost.value.trim(),
-      imapPort: Number(els.inputMsImapPort.value || 993),
-      folder: state.msFolder || 'all_incoming',
+  });
+  if (els.btnQrImportAll) {
+    els.btnQrImportAll.addEventListener('click', importAllQrMigrationAccounts);
+  }
+  if (els.qrMigrationList) {
+    els.qrMigrationList.addEventListener('click', async (e) => {
+      const pickBtn = e.target.closest('[data-qr-pick-idx]');
+      if (!pickBtn) return;
+      const idx = Number(pickBtn.dataset.qrPickIdx);
+      const acc = (state.qrMigrationAccounts || [])[idx];
+      if (!acc) return;
+      els.input2faLabel.value = acc.label || '';
+      els.input2faSecret.value = acc.secret || '';
+      els.twofaError?.classList.add('hidden');
+      closeTwoFaQrModal();
+      await activateTwoFaEntry(acc);
+      showToast(`Akun 2FA "${acc.label || '2FA'}" siap dipakai!`, 'success');
+    });
+  }
+
+  /* Subscription Pricing, Checkout & QRIS Payment Events */
+  if (els.pricingAccountActions) {
+    els.pricingAccountActions.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-pricing-login')) {
+        openUserAuthModal({ tab: 'register' });
+      } else if (e.target.closest('#btn-pricing-go-inbox')) {
+        setPublicTool('inbox', { pushHistory: true });
+      } else if (e.target.closest('#btn-pricing-open-profile')) {
+        openUserAuthModal();
+      }
+    });
+  }
+  if (els.btnChoosePlanFree) {
+    els.btnChoosePlanFree.addEventListener('click', () => {
+      if (!state.userAuthenticated) {
+        openUserAuthModal({ tab: 'register' });
+      }
+    });
+  }
+  document.querySelectorAll('[data-select-order-plan]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectCheckoutPlan(btn.dataset.selectOrderPlan, { scrollToCheckout: true });
     });
   });
+  document.querySelectorAll('[data-order-plan]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectCheckoutPlan(btn.dataset.orderPlan, { scrollToCheckout: false });
+    });
+  });
+  if (els.inputOrderCustomDomain) {
+    els.inputOrderCustomDomain.addEventListener('input', () => {
+      if (els.orderFormError) els.orderFormError.classList.add('hidden');
+    });
+  }
+  if (els.subscriptionOrderForm) {
+    els.subscriptionOrderForm.addEventListener('submit', submitSubscriptionOrder);
+  }
+  if (els.btnCopyPayAmount) {
+    els.btnCopyPayAmount.addEventListener('click', () => {
+      const amount = state.activeOrder
+        ? Number(state.activeOrder.amountIdr || 0)
+        : state.checkoutPlan === 'ultra'
+          ? 499000
+          : 49000;
+      copyText(String(amount), `Nominal ${formatRupiah(amount)} disalin`, els.btnCopyPayAmount);
+    });
+  }
+  if (els.btnConfirmOrderPaid) {
+    els.btnConfirmOrderPaid.addEventListener('click', confirmActiveOrderPaid);
+  }
+  if (els.btnRefreshUserOrders) {
+    els.btnRefreshUserOrders.addEventListener('click', () => {
+      runRefreshWithAnim(els.btnRefreshUserOrders, () => loadUserOrders({ silent: false }));
+    });
+  }
+  if (els.userOrdersList) {
+    els.userOrdersList.addEventListener('click', (e) => {
+      const viewBtn = e.target.closest('[data-user-order-view]');
+      if (viewBtn) {
+        const ord = (state.userOrders || []).find((o) => o.id === viewBtn.dataset.userOrderView);
+        if (ord) {
+          state.activeOrder = ord;
+          state.checkoutPlan = ord.planCode === 'ultra' ? 'ultra' : 'premium';
+          renderPricingPage();
+          els.paymentQrisImg?.closest('.payment-qris-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        return;
+      }
+      const cancelBtn = e.target.closest('[data-user-order-cancel]');
+      if (cancelBtn) {
+        cancelUserOrder(cancelBtn.dataset.userOrderCancel);
+      }
+    });
+  }
 
-  els.btnMsStartDevice.addEventListener('click', () => startMsDeviceLogin());
-  els.btnMsOpenDeviceLink.addEventListener('click', () => {
-    if (state.msDevice?.verificationUri) window.open(state.msDevice.verificationUri, '_blank', 'noopener');
-  });
-  els.btnMsCopyDeviceCode.addEventListener('click', () => {
-    if (state.msDevice?.userCode) copyText(state.msDevice.userCode, 'Kode login Microsoft disalin', els.btnMsCopyDeviceCode);
-  });
-  els.btnMsCopyAddr.addEventListener('click', () => {
-    if (state.msEmail) copyText(state.msEmail, `Disalin: ${state.msEmail}`, els.btnMsCopyAddr);
-  });
-
-  els.btnMsDisconnect.addEventListener('click', disconnectMsMailbox);
-
-  els.btnMsRefresh.addEventListener('click', () => {
-    runRefreshWithAnim(els.btnMsRefresh, () => fetchMsMessages({ silent: false }));
-  });
-
-  els.selectMsFolder.addEventListener('change', () => {
-    state.msFolder = els.selectMsFolder.value || 'all_incoming';
-    state.msSelectedId = null;
-    state.msSelectedDetail = null;
-    els.msmailWorkspace.classList.remove('is-reading');
-    renderMsReader();
-    fetchMsMessages({ silent: false });
-  });
-
-  let msSearchTimer = null;
-  els.inputMsSearch.addEventListener('input', () => {
-    clearTimeout(msSearchTimer);
-    msSearchTimer = setTimeout(() => {
-      state.msSearchQuery = els.inputMsSearch.value.trim();
-      renderMsMessagesList();
-    }, 150);
-  });
-
-  els.msmailList.addEventListener('click', (e) => {
-    const otpBtn = e.target.closest('[data-quick-otp]');
-    if (otpBtn) {
-      e.stopPropagation();
-      copyText(otpBtn.dataset.quickOtp, `Kode OTP ${otpBtn.dataset.quickOtp} disalin`, otpBtn);
-      return;
-    }
-    const openBtn = e.target.closest('[data-ms-open-id]');
-    if (openBtn) {
-      openMsMessage(openBtn.getAttribute('data-ms-open-id'));
-    }
-  });
+  /* Admin Subscriptions, Orders, QRIS Config & User Plan Modal Events */
+  if (els.btnAdminRefreshSubs) {
+    els.btnAdminRefreshSubs.addEventListener('click', () => {
+      runRefreshWithAnim(els.btnAdminRefreshSubs, () => loadAdminSubscriptions({ silent: false }));
+    });
+  }
+  if (els.adminOrdersTbody) {
+    els.adminOrdersTbody.addEventListener('click', (e) => {
+      const approveBtn = e.target.closest('[data-admin-order-approve]');
+      if (approveBtn) {
+        handleApproveAdminOrder(approveBtn);
+        return;
+      }
+      const rejectBtn = e.target.closest('[data-admin-order-reject]');
+      if (rejectBtn) {
+        handleRejectAdminOrder(rejectBtn.dataset.adminOrderReject);
+      }
+    });
+  }
+  if (els.adminUsersTbody) {
+    els.adminUsersTbody.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-admin-edit-user-plan]');
+      if (editBtn) {
+        openAdminUserPlanModal(editBtn.dataset.adminEditUserPlan);
+      }
+    });
+  }
+  if (els.inputAdminQrisPremium) {
+    els.inputAdminQrisPremium.addEventListener('change', async () => {
+      const file = els.inputAdminQrisPremium.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressQrisImageFile(file);
+        state.adminQrisDraft.premiumQrisUrl = dataUrl;
+        state.adminQrisDraft.premiumQrisIsExact = true;
+        syncAdminQrisFormUI();
+        showToast('Gambar QRIS Premium 49k siap. Klik Simpan Pengaturan QRIS.', 'success');
+      } catch (err) {
+        showToast(`Gagal memproses gambar QRIS: ${err.message}`, 'error');
+      } finally {
+        els.inputAdminQrisPremium.value = '';
+      }
+    });
+  }
+  if (els.inputAdminQrisUltra) {
+    els.inputAdminQrisUltra.addEventListener('change', async () => {
+      const file = els.inputAdminQrisUltra.files?.[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressQrisImageFile(file);
+        state.adminQrisDraft.ultraQrisUrl = dataUrl;
+        state.adminQrisDraft.ultraQrisIsExact = true;
+        syncAdminQrisFormUI();
+        showToast('Gambar QRIS Ultra 499k siap. Klik Simpan Pengaturan QRIS.', 'success');
+      } catch (err) {
+        showToast(`Gagal memproses gambar QRIS: ${err.message}`, 'error');
+      } finally {
+        els.inputAdminQrisUltra.value = '';
+      }
+    });
+  }
+  if (els.btnResetQrisPremium) {
+    els.btnResetQrisPremium.addEventListener('click', () => {
+      state.adminQrisDraft.premiumQrisUrl = '/assets/qris-amc.png';
+      state.adminQrisDraft.premiumQrisIsExact = false;
+      syncAdminQrisFormUI();
+      showToast('QRIS 49k dikembalikan ke QRIS AMC default. Klik Simpan untuk menerapkan.');
+    });
+  }
+  if (els.btnResetQrisUltra) {
+    els.btnResetQrisUltra.addEventListener('click', () => {
+      state.adminQrisDraft.ultraQrisUrl = '/assets/qris-amc.png';
+      state.adminQrisDraft.ultraQrisIsExact = false;
+      syncAdminQrisFormUI();
+      showToast('QRIS 499k dikembalikan ke QRIS AMC default. Klik Simpan untuk menerapkan.');
+    });
+  }
+  if (els.checkQrisPremiumExact) {
+    els.checkQrisPremiumExact.addEventListener('change', () => {
+      state.adminQrisDraft.premiumQrisIsExact = els.checkQrisPremiumExact.checked;
+      syncAdminQrisFormUI();
+    });
+  }
+  if (els.checkQrisUltraExact) {
+    els.checkQrisUltraExact.addEventListener('change', () => {
+      state.adminQrisDraft.ultraQrisIsExact = els.checkQrisUltraExact.checked;
+      syncAdminQrisFormUI();
+    });
+  }
+  if (els.adminQrisForm) {
+    els.adminQrisForm.addEventListener('submit', submitAdminQrisForm);
+  }
+  if (els.btnCloseAdminUserPlan) {
+    els.btnCloseAdminUserPlan.addEventListener('click', closeAdminUserPlanModal);
+  }
+  if (els.adminUserPlanModal) {
+    els.adminUserPlanModal.addEventListener('click', (e) => {
+      if (e.target === els.adminUserPlanModal) closeAdminUserPlanModal();
+    });
+  }
+  if (els.selectAdminUserPlan) {
+    els.selectAdminUserPlan.addEventListener('change', syncAdminUserPlanModalFields);
+  }
+  if (els.adminUserPlanForm) {
+    els.adminUserPlanForm.addEventListener('submit', submitAdminUserPlan);
+  }
 
   /* Admin Login & Workspace Events */
   els.btnCloseAdmin.addEventListener('click', closeAdminLoginModal);
@@ -5429,6 +6620,7 @@ function bindEvents() {
         body: JSON.stringify({
           domains: raw,
           status: els.selectNewDomainStatus.value,
+          tier: els.selectNewDomainTier?.value || 'premium',
           notes: els.inputNewDomainNotes.value.trim(),
         }),
       });
@@ -5450,6 +6642,25 @@ function bindEvents() {
   });
 
   els.adminDomainsTbody.addEventListener('change', async (e) => {
+    const tierSel = e.target.closest('[data-domain-tier-id]');
+    if (tierSel) {
+      try {
+        const res = await apiFetch(`/api/admin/domains/${tierSel.dataset.domainTierId}`, {
+          method: 'PATCH',
+          admin: true,
+          body: JSON.stringify({ tier: tierSel.value }),
+        });
+        state.adminDomains = res.domains || [];
+        renderAdminDomainsTable();
+        syncAdminDomainDropdowns();
+        await refreshPublicDomains();
+        showToast('Paket akses domain diperbarui.', 'success');
+      } catch (err) {
+        showToast(`Gagal mengubah paket domain: ${err.message}`, 'error');
+      }
+      return;
+    }
+
     const statusSel = e.target.closest('[data-domain-status-id]');
     if (statusSel) {
       try {
@@ -6380,29 +7591,24 @@ async function init() {
   } catch {}
 
   bindEvents();
+  selectCheckoutPlan('premium');
 
   if (shareParam) {
     loadSharedTwoFaFromUrl(shareParam);
   }
 
-  let savedMs = null;
-  try {
-    savedMs = JSON.parse(sessionStorage.getItem(STORAGE_KEYS.msSession) || 'null');
-  } catch {}
-  if (savedMs && (savedMs.refreshToken || savedMs.accessToken || savedMs.password)) {
-    restoreMsSession(savedMs);
-  }
-
   try {
     const [, domRes] = await Promise.all([
       apiFetch('/api/health'),
-      apiFetch('/api/domains'),
+      apiFetch('/api/domains', { withOptionalUser: true, withOptionalAdmin: true }),
+      loadPublicPlans({ silent: true }),
     ]);
 
-    state.domains = domRes.domains;
+    state.domains = domRes.domains || [];
     state.defaultDomain = domRes.defaultDomain;
     state.retentionHours = domRes.retentionHours;
     state.blockedUsernames = domRes.blockedUsernames || [];
+    state.freeDomains = domRes.freeDomains || [];
 
     if (state.userToken) {
       try {
@@ -6410,7 +7616,12 @@ async function init() {
         if (userSess?.user) {
           state.userAuthenticated = true;
           state.userProfile = userSess.user;
-          await loadUserCloudTwoFa({ silent: true });
+          state.userSubscription = userSess.subscription || null;
+          await Promise.all([
+            loadUserCloudTwoFa({ silent: true }),
+            loadUserMailboxes({ silent: true }),
+            loadUserOrders({ silent: true }),
+          ]);
         }
       } catch {
         clearUserSessionLocal();
@@ -6424,7 +7635,7 @@ async function init() {
         state.adminAuthenticated = true;
         state.adminDefaultPin = Boolean(sess.isDefaultPin);
         if (state.publicTool === '2fa') state.adminView = 'tool-2fa';
-        else if (state.publicTool === 'msmail') state.adminView = 'tool-msmail';
+        else if (state.publicTool === 'pricing') state.adminView = 'tool-pricing';
         else if (urlEmail) state.adminView = 'reader';
       } catch {
         state.adminToken = '';
@@ -6435,6 +7646,8 @@ async function init() {
     renderDomainControls();
     syncModeShell();
     syncUserAuthUI();
+    renderUserMailboxStrip();
+    renderPricingPage();
 
     if (state.adminAuthenticated) {
       await loadAdminAll();

@@ -97,24 +97,53 @@ export async function updateSettings(db, patch) {
   return getSettings(db);
 }
 
-export async function listPublicDomains(db) {
-  const { results } = await db
-    .prepare(
-      `SELECT id, domain, is_default, mx_verified
-       FROM domains
-       WHERE status = 'active'
-       ORDER BY is_default DESC, domain ASC`
-    )
-    .all();
+export async function listPublicDomains(db, { userId = null, isAdmin = false } = {}) {
+  await ensureSubscriptionSchema(db);
+  let query;
+  let params = [];
+  if (isAdmin) {
+    query = `SELECT id, domain, is_default, mx_verified, tier, owner_user_id
+             FROM domains
+             WHERE status = 'active'
+             ORDER BY
+               CASE tier WHEN 'free' THEN 0 WHEN 'premium' THEN 1 ELSE 2 END,
+               is_default DESC,
+               domain ASC`;
+  } else if (userId) {
+    query = `SELECT id, domain, is_default, mx_verified, tier, owner_user_id
+             FROM domains
+             WHERE status = 'active'
+               AND (owner_user_id IS NULL OR owner_user_id = '' OR owner_user_id = ?)
+             ORDER BY
+               CASE WHEN owner_user_id = ? THEN 0 WHEN tier = 'free' THEN 1 ELSE 2 END,
+               is_default DESC,
+               domain ASC`;
+    params = [String(userId), String(userId)];
+  } else {
+    query = `SELECT id, domain, is_default, mx_verified, tier, owner_user_id
+             FROM domains
+             WHERE status = 'active'
+               AND (owner_user_id IS NULL OR owner_user_id = '')
+             ORDER BY
+               CASE tier WHEN 'free' THEN 0 ELSE 1 END,
+               is_default DESC,
+               domain ASC`;
+  }
+  const stmt = params.length > 0 ? db.prepare(query).bind(...params) : db.prepare(query);
+  const { results } = await stmt.all();
   return (results || []).map((r) => ({
     id: r.id,
     domain: r.domain,
     isDefault: Boolean(r.is_default),
     mxVerified: Boolean(r.mx_verified),
+    tier: r.owner_user_id ? 'custom' : r.tier === 'free' ? 'free' : 'premium',
+    ownerUserId: r.owner_user_id || null,
+    isOwnedCustom: Boolean(userId && r.owner_user_id && String(r.owner_user_id) === String(userId)),
   }));
 }
 
 export async function listAdminDomains(db) {
+  await ensureSubscriptionSchema(db);
   const { results } = await db
     .prepare(
       `SELECT
@@ -123,6 +152,9 @@ export async function listAdminDomains(db) {
          d.status,
          d.is_default,
          d.mx_verified,
+         d.tier,
+         d.owner_user_id,
+         u.username AS owner_username,
          d.notes,
          d.created_at,
          d.updated_at,
@@ -130,10 +162,12 @@ export async function listAdminDomains(db) {
          COALESCE(SUM(CASE WHEN e.is_bounce = 1 THEN 1 ELSE 0 END), 0) AS bounce_emails,
          MAX(e.received_at) AS last_received_at
        FROM domains d
+       LEFT JOIN public_users u ON u.id = d.owner_user_id
        LEFT JOIN emails e ON e.domain = d.domain
        GROUP BY d.id
        ORDER BY
          CASE d.status WHEN 'active' THEN 0 WHEN 'pending' THEN 1 ELSE 2 END,
+         CASE d.tier WHEN 'free' THEN 0 WHEN 'premium' THEN 1 ELSE 2 END,
          d.is_default DESC,
          d.domain ASC`
     )
@@ -145,6 +179,9 @@ export async function listAdminDomains(db) {
     status: r.status,
     isDefault: Boolean(r.is_default),
     mxVerified: Boolean(r.mx_verified),
+    tier: r.owner_user_id ? 'custom' : r.tier === 'free' ? 'free' : 'premium',
+    ownerUserId: r.owner_user_id || null,
+    ownerUsername: r.owner_username || null,
     notes: r.notes || '',
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -154,8 +191,10 @@ export async function listAdminDomains(db) {
   }));
 }
 
-export async function addDomains(db, rawList, { status = 'active', notes = '' } = {}) {
+export async function addDomains(db, rawList, { status = 'active', notes = '', tier = 'premium', ownerUserId = null } = {}) {
+  await ensureSubscriptionSchema(db);
   const validStatus = ['active', 'pending', 'disabled'].includes(status) ? status : 'active';
+  const validTier = ['free', 'premium', 'custom'].includes(tier) ? tier : 'premium';
   const now = Date.now();
   const added = [];
   const skipped = [];
@@ -173,12 +212,17 @@ export async function addDomains(db, rawList, { status = 'active', notes = '' } 
       skipped.push(domain);
       continue;
     }
+    const effectiveTier = ownerUserId
+      ? 'custom'
+      : FREE_TIER_DOMAINS.includes(domain)
+        ? 'free'
+        : validTier;
     await db
       .prepare(
-        `INSERT INTO domains (domain, status, is_default, mx_verified, notes, created_at, updated_at)
-         VALUES (?, ?, 0, 0, ?, ?, ?)`
+        `INSERT INTO domains (domain, status, is_default, mx_verified, tier, owner_user_id, notes, created_at, updated_at)
+         VALUES (?, ?, 0, 0, ?, ?, ?, ?, ?)`
       )
-      .bind(domain, validStatus, String(notes || '').slice(0, 300), now, now)
+      .bind(domain, validStatus, effectiveTier, ownerUserId ? String(ownerUserId) : null, String(notes || '').slice(0, 300), now, now)
       .run();
     added.push(domain);
   }
@@ -187,6 +231,7 @@ export async function addDomains(db, rawList, { status = 'active', notes = '' } 
 }
 
 export async function updateDomain(db, id, patch) {
+  await ensureSubscriptionSchema(db);
   const existing = await db.prepare('SELECT * FROM domains WHERE id = ?').bind(id).first();
   if (!existing) return null;
 
@@ -194,6 +239,8 @@ export async function updateDomain(db, id, patch) {
   const nextStatus = ['active', 'pending', 'disabled'].includes(patch.status) ? patch.status : existing.status;
   const nextNotes = patch.notes !== undefined ? String(patch.notes || '').slice(0, 300) : existing.notes;
   const nextMx = patch.mxVerified !== undefined ? (patch.mxVerified ? 1 : 0) : existing.mx_verified;
+  const nextTier = ['free', 'premium', 'custom'].includes(patch.tier) ? patch.tier : (existing.tier || 'premium');
+  const nextOwner = patch.ownerUserId !== undefined ? (patch.ownerUserId ? String(patch.ownerUserId) : null) : (existing.owner_user_id || null);
 
   const stmts = [];
   let nextDefault = existing.is_default;
@@ -208,10 +255,10 @@ export async function updateDomain(db, id, patch) {
     db
       .prepare(
         `UPDATE domains
-         SET status = ?, is_default = ?, mx_verified = ?, notes = ?, updated_at = ?
+         SET status = ?, is_default = ?, mx_verified = ?, tier = ?, owner_user_id = ?, notes = ?, updated_at = ?
          WHERE id = ?`
       )
-      .bind(nextStatus, nextDefault, nextMx, nextNotes, now, id)
+      .bind(nextStatus, nextDefault, nextMx, nextOwner ? 'custom' : nextTier, nextOwner, nextNotes, now, id)
   );
 
   await db.batch(stmts);
@@ -1338,13 +1385,210 @@ export async function ensurePublicUsersTables(db) {
   ensuredPublicUserDbs.add(db);
 }
 
+export const FREE_TIER_DOMAINS = [
+  'simanis.biz.id',
+  'zizi.web.id',
+  'bluebot.biz.id',
+  'almuthi.web.id',
+];
+
+export const FREE_MONTHLY_EMAIL_LIMIT = 10;
+
+export const SUBSCRIPTION_PLANS = {
+  free: {
+    code: 'free',
+    name: 'Gratis (Free)',
+    badge: 'Mulai Gratis',
+    priceIdr: 0,
+    periodLabel: 'selamanya',
+    durationDays: 0,
+    monthlyEmailLimit: FREE_MONTHLY_EMAIL_LIMIT,
+    allPublicDomains: false,
+    customDomainIncluded: false,
+    freeDomains: FREE_TIER_DOMAINS,
+    features: [
+      'Maksimal 10 pembuatan email per bulan',
+      'Akses 4 domain gratis: simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id',
+      'Kotak masuk real-time & deteksi OTP otomatis',
+      'Sinkronisasi 2FA lintas perangkat + Scan QR gratis',
+    ],
+  },
+  premium: {
+    code: 'premium',
+    name: 'AMC Mail Premium',
+    badge: 'Paling Populer',
+    priceIdr: 49000,
+    periodLabel: '/ bulan',
+    durationDays: 30,
+    monthlyEmailLimit: null,
+    allPublicDomains: true,
+    customDomainIncluded: false,
+    features: [
+      'Pembuatan alamat email Unlimited tanpa batas bulanan',
+      'Akses SEMUA domain aktif yang tersedia di website AMC Mail',
+      'Termasuk seluruh domain baru yang ditambahkan AMC',
+      'Sinkronisasi 2FA lintas perangkat + prioritas dukungan CS',
+    ],
+  },
+  ultra: {
+    code: 'ultra',
+    name: 'AMC Mail Ultra Custom Domain',
+    badge: 'Eksklusif',
+    priceIdr: 499000,
+    periodLabel: '/ tahun',
+    durationDays: 365,
+    monthlyEmailLimit: null,
+    allPublicDomains: true,
+    customDomainIncluded: true,
+    features: [
+      'Semua fitur Premium (Unlimited email & semua domain website)',
+      'Custom Domain Eksklusif (.com, .co.id, .id, .net, atau TLD apa pun)',
+      'Dibantu pendaftaran/setup Cloudflare Email Routing oleh tim AMC',
+      'Domain custom khusus hanya untuk akun Anda (tidak dipakai pengguna lain)',
+    ],
+  },
+};
+
+const ensuredSubscriptionDbs = new WeakSet();
+
+export function getCurrentWibMonthKey(ts = Date.now()) {
+  const wib = new Date(ts + 7 * 60 * 60 * 1000);
+  const y = wib.getUTCFullYear();
+  const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
+  return `${y}-${m}`;
+}
+
+export function resolveEffectivePlan(storedPlan, expiresAt, now = Date.now()) {
+  const cleanPlan = ['free', 'premium', 'ultra'].includes(storedPlan) ? storedPlan : 'free';
+  if (cleanPlan === 'free') {
+    return { storedPlan: 'free', effectivePlan: 'free', isExpired: false, expiresAt: null };
+  }
+  const exp = Number(expiresAt || 0) || null;
+  if (exp && exp < now) {
+    return { storedPlan: cleanPlan, effectivePlan: 'free', isExpired: true, expiresAt: exp };
+  }
+  return { storedPlan: cleanPlan, effectivePlan: cleanPlan, isExpired: false, expiresAt: exp };
+}
+
+async function tableHasColumn(db, tableName, colName) {
+  const { results } = await db.prepare(`PRAGMA table_info(${tableName})`).all();
+  return (results || []).some((row) => String(row.name || '').toLowerCase() === String(colName).toLowerCase());
+}
+
+export async function ensureSubscriptionSchema(db) {
+  if (ensuredSubscriptionDbs.has(db)) return;
+  await ensureMailboxesTable(db);
+  await ensurePublicUsersTables(db);
+
+  const now = Date.now();
+
+  if (!(await tableHasColumn(db, 'public_users', 'plan'))) {
+    await db.prepare("ALTER TABLE public_users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'").run();
+  }
+  if (!(await tableHasColumn(db, 'public_users', 'plan_expires_at'))) {
+    await db.prepare('ALTER TABLE public_users ADD COLUMN plan_expires_at INTEGER DEFAULT NULL').run();
+  }
+  if (!(await tableHasColumn(db, 'public_users', 'plan_updated_at'))) {
+    await db.prepare('ALTER TABLE public_users ADD COLUMN plan_updated_at INTEGER DEFAULT NULL').run();
+  }
+  if (!(await tableHasColumn(db, 'domains', 'tier'))) {
+    await db.prepare("ALTER TABLE domains ADD COLUMN tier TEXT NOT NULL DEFAULT 'premium'").run();
+  }
+  if (!(await tableHasColumn(db, 'domains', 'owner_user_id'))) {
+    await db.prepare('ALTER TABLE domains ADD COLUMN owner_user_id TEXT DEFAULT NULL').run();
+  }
+  if (!(await tableHasColumn(db, 'mailboxes', 'owner_user_id'))) {
+    await db.prepare('ALTER TABLE mailboxes ADD COLUMN owner_user_id TEXT DEFAULT NULL').run();
+  }
+
+  const stmts = [
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_domains_tier_status ON domains (tier, status)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_domains_owner ON domains (owner_user_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_mailboxes_owner ON mailboxes (owner_user_id, created_at DESC)'),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS user_mailbox_creations (
+         id TEXT PRIMARY KEY,
+         user_id TEXT NOT NULL,
+         address TEXT NOT NULL,
+         domain TEXT NOT NULL,
+         month_key TEXT NOT NULL,
+         created_at INTEGER NOT NULL
+       )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_user_mb_creations_quota ON user_mailbox_creations (user_id, month_key)'),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS subscription_orders (
+         id TEXT PRIMARY KEY,
+         invoice_code TEXT NOT NULL UNIQUE,
+         user_id TEXT NOT NULL,
+         username TEXT NOT NULL,
+         plan_code TEXT NOT NULL CHECK (plan_code IN ('premium', 'ultra')),
+         plan_name TEXT NOT NULL,
+         amount_idr INTEGER NOT NULL,
+         duration_days INTEGER NOT NULL,
+         custom_domain TEXT DEFAULT NULL,
+         custom_domain_mode TEXT DEFAULT NULL,
+         whatsapp TEXT NOT NULL DEFAULT '',
+         notes TEXT NOT NULL DEFAULT '',
+         status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'waiting_confirmation', 'approved', 'rejected', 'cancelled')),
+         payment_note TEXT NOT NULL DEFAULT '',
+         admin_note TEXT NOT NULL DEFAULT '',
+         created_at INTEGER NOT NULL,
+         updated_at INTEGER NOT NULL,
+         confirmed_at INTEGER DEFAULT NULL,
+         approved_at INTEGER DEFAULT NULL
+       )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sub_orders_user ON subscription_orders (user_id, created_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sub_orders_status ON subscription_orders (status, created_at DESC)'),
+  ];
+
+  for (const freeDomain of FREE_TIER_DOMAINS) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO domains (domain, status, is_default, mx_verified, tier, owner_user_id, notes, created_at, updated_at)
+           VALUES (?, 'active', 0, 0, 'free', NULL, 'Domain Paket Gratis AMC Mail', ?, ?)`
+        )
+        .bind(freeDomain, now, now)
+    );
+    stmts.push(
+      db
+        .prepare("UPDATE domains SET tier = 'free' WHERE domain = ? AND (owner_user_id IS NULL OR owner_user_id = '')")
+        .bind(freeDomain)
+    );
+  }
+
+  const defaultSettings = [
+    ['sub_qris_premium', '/assets/qris-amc.png'],
+    ['sub_qris_ultra', '/assets/qris-amc.png'],
+    ['sub_qris_premium_is_exact', 'false'],
+    ['sub_qris_ultra_is_exact', 'false'],
+    ['sub_wa_cs', '6285117120101'],
+  ];
+  for (const [k, v] of defaultSettings) {
+    stmts.push(
+      db.prepare('INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind(k, v, now)
+    );
+  }
+
+  await db.batch(stmts);
+  ensuredSubscriptionDbs.add(db);
+}
+
 function serializePublicUserRow(row) {
   if (!row) return null;
+  const planInfo = resolveEffectivePlan(row.plan || 'free', row.plan_expires_at || null);
   return {
     id: row.id,
     username: row.username,
     displayName: row.display_name || row.username,
     email: row.email || null,
+    plan: planInfo.effectivePlan,
+    storedPlan: planInfo.storedPlan,
+    planExpiresAt: planInfo.expiresAt,
+    isPlanExpired: planInfo.isExpired,
+    planUpdatedAt: Number(row.plan_updated_at || 0) || null,
     createdAt: Number(row.created_at || 0),
     updatedAt: Number(row.updated_at || 0),
     lastLoginAt: Number(row.last_login_at || 0),
@@ -1352,12 +1596,12 @@ function serializePublicUserRow(row) {
 }
 
 export async function getPublicUserByUsername(db, rawUsername) {
-  await ensurePublicUsersTables(db);
+  await ensureSubscriptionSchema(db);
   const username = normalizePublicUsername(rawUsername);
   if (!username) return null;
   const row = await db
     .prepare(
-      `SELECT id, username, display_name, email, password_hash, created_at, updated_at, last_login_at
+      `SELECT id, username, display_name, email, password_hash, plan, plan_expires_at, plan_updated_at, created_at, updated_at, last_login_at
        FROM public_users
        WHERE username = ?`
     )
@@ -1371,12 +1615,12 @@ export async function getPublicUserByUsername(db, rawUsername) {
 }
 
 export async function getPublicUserById(db, userId) {
-  await ensurePublicUsersTables(db);
+  await ensureSubscriptionSchema(db);
   const cleanId = String(userId || '').trim();
   if (!cleanId) return null;
   const row = await db
     .prepare(
-      `SELECT id, username, display_name, email, created_at, updated_at, last_login_at
+      `SELECT id, username, display_name, email, plan, plan_expires_at, plan_updated_at, created_at, updated_at, last_login_at
        FROM public_users
        WHERE id = ?`
     )
@@ -1386,7 +1630,7 @@ export async function getPublicUserById(db, userId) {
 }
 
 export async function createPublicUser(db, { username, displayName = '', passwordHash }) {
-  await ensurePublicUsersTables(db);
+  await ensureSubscriptionSchema(db);
   const normalized = normalizePublicUsername(username);
   if (!normalized) {
     throw new Error('Username/email tidak valid.');
@@ -1403,10 +1647,10 @@ export async function createPublicUser(db, { username, displayName = '', passwor
 
   await db
     .prepare(
-      `INSERT INTO public_users (id, username, display_name, email, password_hash, created_at, updated_at, last_login_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO public_users (id, username, display_name, email, password_hash, plan, plan_expires_at, plan_updated_at, created_at, updated_at, last_login_at)
+       VALUES (?, ?, ?, ?, ?, 'free', NULL, ?, ?, ?, ?)`
     )
-    .bind(id, normalized, cleanDisplay, emailVal, passwordHash, now, now, now)
+    .bind(id, normalized, cleanDisplay, emailVal, passwordHash, now, now, now, now)
     .run();
 
   return {
@@ -1416,6 +1660,11 @@ export async function createPublicUser(db, { username, displayName = '', passwor
       username: normalized,
       displayName: cleanDisplay,
       email: emailVal,
+      plan: 'free',
+      storedPlan: 'free',
+      planExpiresAt: null,
+      isPlanExpired: false,
+      planUpdatedAt: now,
       createdAt: now,
       updatedAt: now,
       lastLoginAt: now,
@@ -1424,7 +1673,7 @@ export async function createPublicUser(db, { username, displayName = '', passwor
 }
 
 export async function touchPublicUserLogin(db, userId) {
-  await ensurePublicUsersTables(db);
+  await ensureSubscriptionSchema(db);
   const now = Date.now();
   await db
     .prepare('UPDATE public_users SET last_login_at = ?, updated_at = ? WHERE id = ?')
@@ -1544,5 +1793,647 @@ export async function deleteUserTotpKey(db, userId, keyId) {
     .run();
   return Number(res.meta?.changes || 0) > 0;
 }
+
+/* ==========================================================================
+   Subscriptions, Monthly Email Creation Quota, Self-Service Mailboxes & Orders
+   ========================================================================== */
+export async function getUserSubscriptionSummary(db, user) {
+  await ensureSubscriptionSchema(db);
+  const planInfo = resolveEffectivePlan(user.storedPlan || user.plan || 'free', user.planExpiresAt || null);
+  const monthKey = getCurrentWibMonthKey();
+
+  const [usageRow, mailboxRow, customDomainsRes] = await Promise.all([
+    db
+      .prepare('SELECT COUNT(*) AS total FROM user_mailbox_creations WHERE user_id = ? AND month_key = ?')
+      .bind(String(user.id), monthKey)
+      .first(),
+    db
+      .prepare('SELECT COUNT(*) AS total FROM mailboxes WHERE owner_user_id = ?')
+      .bind(String(user.id))
+      .first(),
+    db
+      .prepare("SELECT id, domain, status, mx_verified, notes, created_at FROM domains WHERE owner_user_id = ? ORDER BY created_at DESC")
+      .bind(String(user.id))
+      .all(),
+  ]);
+
+  const monthlyUsed = Number(usageRow?.total || 0);
+  const monthlyLimit = planInfo.effectivePlan === 'free' ? FREE_MONTHLY_EMAIL_LIMIT : null;
+  const monthlyRemaining = monthlyLimit === null ? null : Math.max(0, monthlyLimit - monthlyUsed);
+  const planMeta = SUBSCRIPTION_PLANS[planInfo.effectivePlan] || SUBSCRIPTION_PLANS.free;
+
+  return {
+    effectivePlan: planInfo.effectivePlan,
+    storedPlan: planInfo.storedPlan,
+    planName: planMeta.name,
+    isExpired: planInfo.isExpired,
+    expiresAt: planInfo.expiresAt,
+    monthKey,
+    monthlyLimit,
+    monthlyUsed,
+    monthlyRemaining,
+    mailboxCount: Number(mailboxRow?.total || 0),
+    customDomains: (customDomainsRes.results || []).map((d) => ({
+      id: d.id,
+      domain: d.domain,
+      status: d.status,
+      mxVerified: Boolean(d.mx_verified),
+      notes: d.notes || '',
+      createdAt: Number(d.created_at || 0),
+    })),
+  };
+}
+
+export async function listUserMailboxes(db, userId) {
+  await ensureSubscriptionSchema(db);
+  const { results } = await db
+    .prepare(
+      `SELECT
+         m.id,
+         m.address,
+         m.local_part,
+         m.domain,
+         m.label,
+         m.status,
+         m.created_at,
+         m.updated_at,
+         d.tier AS domain_tier,
+         COUNT(e.id) AS total_emails,
+         MAX(e.received_at) AS last_received_at
+       FROM mailboxes m
+       LEFT JOIN domains d ON d.domain = m.domain
+       LEFT JOIN emails e ON e.recipient = m.address
+       WHERE m.owner_user_id = ?
+       GROUP BY m.id
+       ORDER BY m.created_at DESC`
+    )
+    .bind(String(userId))
+    .all();
+
+  return (results || []).map((r) => ({
+    id: r.id,
+    address: r.address,
+    localPart: r.local_part,
+    domain: r.domain,
+    label: r.label || '',
+    status: r.status || 'active',
+    domainTier: r.domain_tier || 'premium',
+    createdAt: Number(r.created_at || 0),
+    updatedAt: Number(r.updated_at || 0),
+    totalEmails: Number(r.total_emails || 0),
+    lastReceivedAt: r.last_received_at || null,
+  }));
+}
+
+export async function createUserMailbox(db, user, { username = '', domain = '', label = '' }) {
+  await ensureSubscriptionSchema(db);
+  const summary = await getUserSubscriptionSummary(db, user);
+  const cleanUserPart = String(username || '').trim().toLowerCase();
+  const cleanDomain = normalizeDomain(domain);
+  const candidate = cleanUserPart.includes('@') ? cleanUserPart : cleanDomain ? `${cleanUserPart}@${cleanDomain}` : '';
+  const normalized = normalizeEmailAddress(candidate);
+
+  if (!normalized) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'INVALID_EMAIL',
+      error: 'Format username atau domain email tidak valid. Gunakan huruf kecil, angka, titik, strip, atau underscore.',
+    };
+  }
+
+  const settings = await getSettings(db);
+  if (settings.blockedUsernames.includes(normalized.localPart)) {
+    return {
+      ok: false,
+      status: 400,
+      code: 'USERNAME_BLOCKED',
+      error: `Username "${normalized.localPart}" dibatasi oleh Admin. Silakan pilih username lain.`,
+    };
+  }
+
+  const domainRow = await db
+    .prepare('SELECT id, domain, status, tier, owner_user_id FROM domains WHERE domain = ?')
+    .bind(normalized.domain)
+    .first();
+
+  if (!domainRow || domainRow.status !== 'active') {
+    return {
+      ok: false,
+      status: 400,
+      code: 'DOMAIN_UNAVAILABLE',
+      error: `Domain @${normalized.domain} belum aktif atau tidak tersedia.`,
+    };
+  }
+
+  const domainTier = domainRow.owner_user_id ? 'custom' : domainRow.tier === 'free' ? 'free' : 'premium';
+
+  // Enforce ownership for custom domains.
+  if (domainTier === 'custom') {
+    if (String(domainRow.owner_user_id) !== String(user.id)) {
+      return {
+        ok: false,
+        status: 403,
+        code: 'CUSTOM_DOMAIN_FORBIDDEN',
+        error: `Domain @${normalized.domain} adalah Custom Domain eksklusif milik pengguna lain.`,
+      };
+    }
+    if (summary.effectivePlan !== 'ultra') {
+      return {
+        ok: false,
+        status: 403,
+        code: 'PLAN_EXPIRED',
+        error: `Paket Ultra Custom Domain Anda sudah berakhir. Perpanjang untuk membuat email baru di @${normalized.domain}.`,
+      };
+    }
+  } else if (summary.effectivePlan === 'free' && domainTier !== 'free') {
+    return {
+      ok: false,
+      status: 403,
+      code: 'DOMAIN_REQUIRES_PREMIUM',
+      error: `Domain @${normalized.domain} khusus paket Premium/Ultra (Rp 49.000/bulan). Akun Gratis hanya dapat menggunakan domain: ${FREE_TIER_DOMAINS.join(', ')}.`,
+    };
+  }
+
+  // Enforce monthly creation quota for Free accounts.
+  if (summary.monthlyLimit !== null && summary.monthlyUsed >= summary.monthlyLimit) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'MONTHLY_QUOTA_EXCEEDED',
+      error: `Kuota pembuatan email akun Gratis bulan ini sudah habis (${summary.monthlyUsed}/${summary.monthlyLimit} email). Upgrade ke Premium (Rp 49.000/bulan) untuk email Unlimited & semua domain.`,
+    };
+  }
+
+  const existing = await db.prepare('SELECT id FROM mailboxes WHERE address = ?').bind(normalized.address).first();
+  if (existing) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'MAILBOX_EXISTS',
+      error: `Alamat email ${normalized.address} sudah digunakan. Silakan pilih username lain.`,
+    };
+  }
+
+  const now = Date.now();
+  const cleanLabel = String(label || '').trim().slice(0, 160);
+  const ledgerId = `mbc_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO mailboxes (address, local_part, domain, label, status, owner_user_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'active', ?, ?, ?)`
+      )
+      .bind(normalized.address, normalized.localPart, normalized.domain, cleanLabel, String(user.id), now, now),
+    db
+      .prepare(
+        `INSERT INTO user_mailbox_creations (id, user_id, address, domain, month_key, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .bind(ledgerId, String(user.id), normalized.address, normalized.domain, summary.monthKey, now),
+  ]);
+
+  const [mailboxes, nextSubscription] = await Promise.all([
+    listUserMailboxes(db, user.id),
+    getUserSubscriptionSummary(db, user),
+  ]);
+
+  return {
+    ok: true,
+    address: normalized.address,
+    mailboxes,
+    subscription: nextSubscription,
+  };
+}
+
+export async function deleteUserMailbox(db, userId, mailboxId) {
+  await ensureSubscriptionSchema(db);
+  const existing = await db
+    .prepare('SELECT id, address FROM mailboxes WHERE id = ? AND owner_user_id = ?')
+    .bind(Number(mailboxId), String(userId))
+    .first();
+  if (!existing) return null;
+
+  await db.prepare('DELETE FROM mailboxes WHERE id = ? AND owner_user_id = ?').bind(existing.id, String(userId)).run();
+  return existing;
+}
+
+export async function getSubscriptionQrisConfig(db) {
+  await ensureSubscriptionSchema(db);
+  const { results } = await db
+    .prepare(
+      `SELECT key, value FROM settings
+       WHERE key IN ('sub_qris_premium', 'sub_qris_ultra', 'sub_qris_premium_is_exact', 'sub_qris_ultra_is_exact', 'sub_wa_cs')`
+    )
+    .all();
+  const map = {};
+  for (const r of results || []) map[r.key] = r.value;
+
+  const premiumQrisUrl = String(map.sub_qris_premium || '').trim() || '/assets/qris-amc.png';
+  const ultraQrisUrl = String(map.sub_qris_ultra || '').trim() || '/assets/qris-amc.png';
+  const waCs = String(map.sub_wa_cs || '6285117120101').replace(/[^\d]/g, '') || '6285117120101';
+
+  return {
+    premiumQrisUrl,
+    premiumQrisIsExact: map.sub_qris_premium_is_exact === 'true',
+    ultraQrisUrl,
+    ultraQrisIsExact: map.sub_qris_ultra_is_exact === 'true',
+    waCs,
+  };
+}
+
+export async function updateSubscriptionQrisConfig(db, patch = {}) {
+  await ensureSubscriptionSchema(db);
+  const now = Date.now();
+  const stmts = [];
+  const upsert = (k, v) =>
+    db
+      .prepare(
+        'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+      )
+      .bind(k, String(v), now);
+
+  if (patch.premiumQrisUrl !== undefined) {
+    const clean = String(patch.premiumQrisUrl || '').trim() || '/assets/qris-amc.png';
+    if (clean.length > 900000) throw new Error('Ukuran gambar QRIS Premium terlalu besar (maks ~650KB).');
+    stmts.push(upsert('sub_qris_premium', clean));
+  }
+  if (patch.premiumQrisIsExact !== undefined) {
+    stmts.push(upsert('sub_qris_premium_is_exact', patch.premiumQrisIsExact ? 'true' : 'false'));
+  }
+  if (patch.ultraQrisUrl !== undefined) {
+    const clean = String(patch.ultraQrisUrl || '').trim() || '/assets/qris-amc.png';
+    if (clean.length > 900000) throw new Error('Ukuran gambar QRIS Ultra terlalu besar (maks ~650KB).');
+    stmts.push(upsert('sub_qris_ultra', clean));
+  }
+  if (patch.ultraQrisIsExact !== undefined) {
+    stmts.push(upsert('sub_qris_ultra_is_exact', patch.ultraQrisIsExact ? 'true' : 'false'));
+  }
+  if (patch.waCs !== undefined) {
+    const cleanWa = String(patch.waCs || '').replace(/[^\d]/g, '');
+    if (cleanWa.length >= 9 && cleanWa.length <= 16) {
+      stmts.push(upsert('sub_wa_cs', cleanWa));
+    }
+  }
+
+  if (stmts.length > 0) await db.batch(stmts);
+  return getSubscriptionQrisConfig(db);
+}
+
+function serializeOrderRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    invoiceCode: r.invoice_code,
+    userId: r.user_id,
+    username: r.username,
+    planCode: r.plan_code,
+    planName: r.plan_name,
+    amountIdr: Number(r.amount_idr || 0),
+    durationDays: Number(r.duration_days || 30),
+    customDomain: r.custom_domain || null,
+    customDomainMode: r.custom_domain_mode || null,
+    whatsapp: r.whatsapp || '',
+    notes: r.notes || '',
+    status: r.status,
+    paymentNote: r.payment_note || '',
+    adminNote: r.admin_note || '',
+    createdAt: Number(r.created_at || 0),
+    updatedAt: Number(r.updated_at || 0),
+    confirmedAt: Number(r.confirmed_at || 0) || null,
+    approvedAt: Number(r.approved_at || 0) || null,
+  };
+}
+
+function generateInvoiceCode() {
+  const wib = new Date(Date.now() + 7 * 60 * 60 * 1000);
+  const y = wib.getUTCFullYear();
+  const m = String(wib.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(wib.getUTCDate()).padStart(2, '0');
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `AMCM-${y}${m}${d}-${rand}`;
+}
+
+export async function createSubscriptionOrder(
+  db,
+  user,
+  { planCode = 'premium', customDomain = '', customDomainMode = 'buy_and_setup', whatsapp = '', notes = '' }
+) {
+  await ensureSubscriptionSchema(db);
+  const code = planCode === 'ultra' ? 'ultra' : planCode === 'premium' ? 'premium' : '';
+  if (!code) {
+    return { ok: false, status: 400, code: 'INVALID_PLAN', error: 'Pilih paket Premium (Rp 49.000) atau Ultra Custom Domain (Rp 499.000).' };
+  }
+
+  const plan = SUBSCRIPTION_PLANS[code];
+  let cleanCustomDomain = null;
+  let cleanMode = null;
+
+  if (code === 'ultra') {
+    const normalizedDom = normalizeDomain(customDomain);
+    if (!normalizedDom || !isValidDomain(normalizedDom)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_CUSTOM_DOMAIN',
+        error: 'Masukkan nama Custom Domain yang valid (contoh: bisnisku.com atau toko.co.id).',
+      };
+    }
+    const existingDom = await db
+      .prepare('SELECT id, owner_user_id FROM domains WHERE domain = ?')
+      .bind(normalizedDom)
+      .first();
+    if (existingDom && String(existingDom.owner_user_id || '') !== String(user.id)) {
+      return {
+        ok: false,
+        status: 409,
+        code: 'DOMAIN_ALREADY_USED',
+        error: `Domain ${normalizedDom} sudah terdaftar di AMC Mail. Silakan pilih nama domain lain.`,
+      };
+    }
+    cleanCustomDomain = normalizedDom;
+    cleanMode = customDomainMode === 'own_domain' ? 'own_domain' : 'buy_and_setup';
+  }
+
+  const now = Date.now();
+  const id = `ord_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+  const invoiceCode = generateInvoiceCode();
+  const cleanWa = String(whatsapp || '').trim().slice(0, 32);
+  const cleanNotes = String(notes || '').trim().slice(0, 300);
+
+  await db
+    .prepare(
+      `INSERT INTO subscription_orders (
+         id, invoice_code, user_id, username, plan_code, plan_name, amount_idr, duration_days,
+         custom_domain, custom_domain_mode, whatsapp, notes, status, payment_note, admin_note,
+         created_at, updated_at, confirmed_at, approved_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '', ?, ?, NULL, NULL)`
+    )
+    .bind(
+      id,
+      invoiceCode,
+      String(user.id),
+      String(user.username),
+      plan.code,
+      plan.name,
+      plan.priceIdr,
+      plan.durationDays,
+      cleanCustomDomain,
+      cleanMode,
+      cleanWa,
+      cleanNotes,
+      now,
+      now
+    )
+    .run();
+
+  const row = await db.prepare('SELECT * FROM subscription_orders WHERE id = ?').bind(id).first();
+  return { ok: true, order: serializeOrderRow(row) };
+}
+
+export async function listUserSubscriptionOrders(db, userId) {
+  await ensureSubscriptionSchema(db);
+  const { results } = await db
+    .prepare('SELECT * FROM subscription_orders WHERE user_id = ? ORDER BY created_at DESC LIMIT 30')
+    .bind(String(userId))
+    .all();
+  return (results || []).map(serializeOrderRow);
+}
+
+export async function confirmUserSubscriptionOrder(db, userId, orderId, { paymentNote = '', whatsapp = '' } = {}) {
+  await ensureSubscriptionSchema(db);
+  const existing = await db
+    .prepare('SELECT * FROM subscription_orders WHERE id = ? AND user_id = ?')
+    .bind(String(orderId), String(userId))
+    .first();
+  if (!existing) return { ok: false, status: 404, error: 'Pesanan tidak ditemukan.' };
+  if (existing.status === 'approved') return { ok: false, status: 400, error: 'Pesanan ini sudah disetujui dan aktif.' };
+  if (existing.status === 'cancelled' || existing.status === 'rejected') {
+    return { ok: false, status: 400, error: 'Pesanan ini sudah dibatalkan atau ditolak.' };
+  }
+
+  const now = Date.now();
+  const nextWa = String(whatsapp || '').trim().slice(0, 32) || existing.whatsapp || '';
+  const cleanNote = String(paymentNote || '').trim().slice(0, 240);
+
+  await db
+    .prepare(
+      `UPDATE subscription_orders
+       SET status = 'waiting_confirmation', payment_note = ?, whatsapp = ?, confirmed_at = ?, updated_at = ?
+       WHERE id = ? AND user_id = ?`
+    )
+    .bind(cleanNote, nextWa, now, now, existing.id, String(userId))
+    .run();
+
+  const updated = await db.prepare('SELECT * FROM subscription_orders WHERE id = ?').bind(existing.id).first();
+  return { ok: true, order: serializeOrderRow(updated) };
+}
+
+export async function cancelUserSubscriptionOrder(db, userId, orderId) {
+  await ensureSubscriptionSchema(db);
+  const existing = await db
+    .prepare('SELECT * FROM subscription_orders WHERE id = ? AND user_id = ?')
+    .bind(String(orderId), String(userId))
+    .first();
+  if (!existing) return { ok: false, status: 404, error: 'Pesanan tidak ditemukan.' };
+  if (existing.status === 'approved') return { ok: false, status: 400, error: 'Pesanan yang sudah aktif tidak bisa dibatalkan.' };
+
+  const now = Date.now();
+  await db
+    .prepare("UPDATE subscription_orders SET status = 'cancelled', updated_at = ? WHERE id = ? AND user_id = ?")
+    .bind(now, existing.id, String(userId))
+    .run();
+  return { ok: true };
+}
+
+export async function listAdminSubscriptionOverview(db) {
+  await ensureSubscriptionSchema(db);
+  const monthKey = getCurrentWibMonthKey();
+  const [ordersRes, usersRes, qrisConfig] = await Promise.all([
+    db
+      .prepare(
+        `SELECT * FROM subscription_orders
+         ORDER BY
+           CASE status WHEN 'waiting_confirmation' THEN 0 WHEN 'pending' THEN 1 WHEN 'approved' THEN 2 ELSE 3 END,
+           created_at DESC
+         LIMIT 150`
+      )
+      .all(),
+    db
+      .prepare(
+        `SELECT
+           u.id,
+           u.username,
+           u.display_name,
+           u.email,
+           u.plan,
+           u.plan_expires_at,
+           u.plan_updated_at,
+           u.created_at,
+           u.last_login_at,
+           (SELECT COUNT(*) FROM mailboxes m WHERE m.owner_user_id = u.id) AS mailbox_count,
+           (SELECT COUNT(*) FROM user_mailbox_creations c WHERE c.user_id = u.id AND c.month_key = ?) AS monthly_used,
+           (SELECT GROUP_CONCAT(d.domain, ', ') FROM domains d WHERE d.owner_user_id = u.id) AS custom_domains
+         FROM public_users u
+         ORDER BY u.created_at DESC
+         LIMIT 200`
+      )
+      .bind(monthKey)
+      .all(),
+    getSubscriptionQrisConfig(db),
+  ]);
+
+  const orders = (ordersRes.results || []).map(serializeOrderRow);
+  const users = (usersRes.results || []).map((r) => {
+    const base = serializePublicUserRow(r);
+    return {
+      ...base,
+      mailboxCount: Number(r.mailbox_count || 0),
+      monthlyUsed: Number(r.monthly_used || 0),
+      customDomains: r.custom_domains ? String(r.custom_domains).split(', ').filter(Boolean) : [],
+    };
+  });
+
+  const stats = {
+    pendingOrders: orders.filter((o) => o.status === 'pending' || o.status === 'waiting_confirmation').length,
+    waitingConfirmation: orders.filter((o) => o.status === 'waiting_confirmation').length,
+    totalUsers: users.length,
+    premiumUsers: users.filter((u) => u.plan === 'premium').length,
+    ultraUsers: users.filter((u) => u.plan === 'ultra').length,
+    freeUsers: users.filter((u) => u.plan === 'free').length,
+  };
+
+  return { orders, users, qrisConfig, stats, monthKey };
+}
+
+export async function approveSubscriptionOrder(db, orderId, { customDomain = '', adminNote = '' } = {}) {
+  await ensureSubscriptionSchema(db);
+  const order = await db.prepare('SELECT * FROM subscription_orders WHERE id = ?').bind(String(orderId)).first();
+  if (!order) return { ok: false, status: 404, error: 'Pesanan tidak ditemukan.' };
+  if (order.status === 'approved') return { ok: false, status: 400, error: 'Pesanan ini sudah disetujui sebelumnya.' };
+
+  const user = await getPublicUserById(db, order.user_id);
+  if (!user) return { ok: false, status: 404, error: 'Akun pengguna pemilik pesanan tidak ditemukan.' };
+
+  const now = Date.now();
+  const durationMs = Math.max(1, Number(order.duration_days || 30)) * 24 * 60 * 60 * 1000;
+  // Extend existing unexpired term if renewing same/higher tier, otherwise start from now.
+  const baseTs =
+    user.planExpiresAt && user.planExpiresAt > now && (user.plan === order.plan_code || user.plan === 'ultra')
+      ? user.planExpiresAt
+      : now;
+  const nextPlan = user.plan === 'ultra' && order.plan_code === 'premium' ? 'ultra' : order.plan_code;
+  const nextExpiresAt = baseTs + durationMs;
+
+  let assignedDomain = null;
+  const requestedDom = normalizeDomain(customDomain || order.custom_domain || '');
+  if (order.plan_code === 'ultra' && requestedDom) {
+    if (!isValidDomain(requestedDom)) {
+      return { ok: false, status: 400, error: `Format custom domain "${requestedDom}" tidak valid.` };
+    }
+    const existingDom = await db.prepare('SELECT id, owner_user_id FROM domains WHERE domain = ?').bind(requestedDom).first();
+    if (existingDom && existingDom.owner_user_id && String(existingDom.owner_user_id) !== String(user.id)) {
+      return { ok: false, status: 409, error: `Domain ${requestedDom} sudah dimiliki pengguna lain.` };
+    }
+    if (existingDom) {
+      await db
+        .prepare(
+          `UPDATE domains SET status = 'active', tier = 'custom', owner_user_id = ?, notes = ?, updated_at = ? WHERE id = ?`
+        )
+        .bind(String(user.id), `Custom Domain Ultra (@${user.username})`, now, existingDom.id)
+        .run();
+    } else {
+      await db
+        .prepare(
+          `INSERT INTO domains (domain, status, is_default, mx_verified, tier, owner_user_id, notes, created_at, updated_at)
+           VALUES (?, 'active', 0, 0, 'custom', ?, ?, ?, ?)`
+        )
+        .bind(requestedDom, String(user.id), `Custom Domain Ultra (@${user.username})`, now, now)
+        .run();
+    }
+    assignedDomain = requestedDom;
+  }
+
+  const cleanAdminNote = String(adminNote || '').trim().slice(0, 240);
+  await db.batch([
+    db
+      .prepare('UPDATE public_users SET plan = ?, plan_expires_at = ?, plan_updated_at = ?, updated_at = ? WHERE id = ?')
+      .bind(nextPlan, nextExpiresAt, now, now, String(user.id)),
+    db
+      .prepare(
+        `UPDATE subscription_orders
+         SET status = 'approved', custom_domain = ?, admin_note = ?, approved_at = ?, updated_at = ?
+         WHERE id = ?`
+      )
+      .bind(assignedDomain || order.custom_domain || null, cleanAdminNote, now, now, order.id),
+  ]);
+
+  const updatedOrder = await db.prepare('SELECT * FROM subscription_orders WHERE id = ?').bind(order.id).first();
+  return { ok: true, order: serializeOrderRow(updatedOrder), assignedDomain };
+}
+
+export async function rejectSubscriptionOrder(db, orderId, { adminNote = '' } = {}) {
+  await ensureSubscriptionSchema(db);
+  const order = await db.prepare('SELECT * FROM subscription_orders WHERE id = ?').bind(String(orderId)).first();
+  if (!order) return { ok: false, status: 404, error: 'Pesanan tidak ditemukan.' };
+  if (order.status === 'approved') return { ok: false, status: 400, error: 'Pesanan yang sudah disetujui tidak dapat ditolak.' };
+
+  const now = Date.now();
+  await db
+    .prepare("UPDATE subscription_orders SET status = 'rejected', admin_note = ?, updated_at = ? WHERE id = ?")
+    .bind(String(adminNote || '').trim().slice(0, 240), now, order.id)
+    .run();
+
+  const updated = await db.prepare('SELECT * FROM subscription_orders WHERE id = ?').bind(order.id).first();
+  return { ok: true, order: serializeOrderRow(updated) };
+}
+
+export async function adminSetUserPlan(db, userId, { plan = 'free', durationDays = 30, customDomain = '' } = {}) {
+  await ensureSubscriptionSchema(db);
+  const user = await getPublicUserById(db, userId);
+  if (!user) return { ok: false, status: 404, error: 'Akun pengguna tidak ditemukan.' };
+
+  const cleanPlan = ['free', 'premium', 'ultra'].includes(plan) ? plan : 'free';
+  const now = Date.now();
+  const days = Math.max(1, Math.min(3650, Number(durationDays) || (cleanPlan === 'ultra' ? 365 : 30)));
+  const expiresAt = cleanPlan === 'free' ? null : now + days * 24 * 60 * 60 * 1000;
+
+  let assignedDomain = null;
+  if (cleanPlan === 'ultra' && String(customDomain || '').trim()) {
+    const dom = normalizeDomain(customDomain);
+    if (!isValidDomain(dom)) {
+      return { ok: false, status: 400, error: `Format custom domain "${dom}" tidak valid.` };
+    }
+    const existingDom = await db.prepare('SELECT id, owner_user_id FROM domains WHERE domain = ?').bind(dom).first();
+    if (existingDom && existingDom.owner_user_id && String(existingDom.owner_user_id) !== String(user.id)) {
+      return { ok: false, status: 409, error: `Domain ${dom} sudah dimiliki pengguna lain.` };
+    }
+    if (existingDom) {
+      await db
+        .prepare("UPDATE domains SET status = 'active', tier = 'custom', owner_user_id = ?, notes = ?, updated_at = ? WHERE id = ?")
+        .bind(String(user.id), `Custom Domain Ultra (@${user.username})`, now, existingDom.id)
+        .run();
+    } else {
+      await db
+        .prepare(
+          `INSERT INTO domains (domain, status, is_default, mx_verified, tier, owner_user_id, notes, created_at, updated_at)
+           VALUES (?, 'active', 0, 0, 'custom', ?, ?, ?, ?)`
+        )
+        .bind(dom, String(user.id), `Custom Domain Ultra (@${user.username})`, now, now)
+        .run();
+    }
+    assignedDomain = dom;
+  }
+
+  await db
+    .prepare('UPDATE public_users SET plan = ?, plan_expires_at = ?, plan_updated_at = ?, updated_at = ? WHERE id = ?')
+    .bind(cleanPlan, expiresAt, now, now, String(user.id))
+    .run();
+
+  const updatedUser = await getPublicUserById(db, user.id);
+  return { ok: true, user: updatedUser, assignedDomain };
+}
+
 
 
