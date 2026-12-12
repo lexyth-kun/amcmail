@@ -3,6 +3,7 @@ const STORAGE_KEYS = {
   theme: 'amc_mail_theme',
   activeAddress: 'amc_mail_active_address',
   adminToken: 'amc_mail_admin_token',
+  userToken: 'amc_mail_user_token',
   saved2fa: 'amc_mail_saved_2fa',
   twoFaShares: 'amc_mail_2fa_shares',
   msSession: 'amc_mail_ms_session',
@@ -65,9 +66,19 @@ const state = {
 
   pollTimer: null,
 
+  userToken: '',
+  userAuthenticated: false,
+  userProfile: null,
+  userAuthTab: 'login',
+  userAuthBusy: false,
+  pendingUpgradeLocalId: null,
+
   twoFaActive: null,
   twoFaCurrentCode: '',
   twoFaSaved: [],
+  twoFaCloud: [],
+  twoFaSaveScope: 'cloud',
+  twoFaFilter: 'all',
   twoFaShares: [],
   twoFaSharedView: null,
   twoFaTimer: null,
@@ -324,10 +335,57 @@ const els = {
   twofaShareOutput: $('twofa-share-output'),
   input2faShareUrl: $('input-2fa-share-url'),
   btnCopy2faShareUrl: $('btn-copy-2fa-share-url'),
+  twofaSaveScopeBar: $('twofa-save-scope-bar'),
+  btnScopeCloud: $('btn-scope-cloud'),
+  btnScopeLocal: $('btn-scope-local'),
+  twofaSavedSubtitle: $('twofa-saved-subtitle'),
   twofaSavedCount: $('twofa-saved-count'),
+  twofaSyncBanner: $('twofa-sync-banner'),
+  twofaSyncTitle: $('twofa-sync-title'),
+  twofaSyncSub: $('twofa-sync-sub'),
+  twofaSyncActions: $('twofa-sync-actions'),
+  twofaMigrateBanner: $('twofa-migrate-banner'),
+  twofaMigrateTitle: $('twofa-migrate-title'),
+  twofaMigrateSub: $('twofa-migrate-sub'),
+  btnTwofaMigrateAll: $('btn-twofa-migrate-all'),
+  twofaScopeFilters: $('twofa-scope-filters'),
   twofaSavedList: $('twofa-saved-list'),
   twofaSharesWrap: $('twofa-shares-wrap'),
   twofaSharesList: $('twofa-shares-list'),
+
+  btnOpenUserAuth: $('btn-open-user-auth'),
+  headerUserDot: $('header-user-dot'),
+  headerUserLabel: $('header-user-label'),
+  userAuthModal: $('user-auth-modal'),
+  userAuthModalHeading: $('user-auth-modal-heading'),
+  btnCloseUserAuth: $('btn-close-user-auth'),
+  userAuthGuestView: $('user-auth-guest-view'),
+  tabUserLogin: $('tab-user-login'),
+  tabUserRegister: $('tab-user-register'),
+  userAuthForm: $('user-auth-form'),
+  userAuthSubtitle: $('user-auth-subtitle'),
+  inputUserUsername: $('input-user-username'),
+  fieldUserDisplay: $('field-user-display'),
+  inputUserDisplay: $('input-user-display'),
+  inputUserPassword: $('input-user-password'),
+  btnUserTogglePass: $('btn-user-toggle-pass'),
+  fieldUserPasswordConfirm: $('field-user-password-confirm'),
+  inputUserPasswordConfirm: $('input-user-password-confirm'),
+  userAuthMigrateBox: $('user-auth-migrate-box'),
+  userAuthMigrateHeadText: $('user-auth-migrate-head-text'),
+  checkUserAuthMigrate: $('check-user-auth-migrate'),
+  userAuthMigrateCheckboxLabel: $('user-auth-migrate-checkbox-label'),
+  userAuthError: $('user-auth-error'),
+  btnUserAuthSubmit: $('btn-user-auth-submit'),
+  userAuthProfileView: $('user-auth-profile-view'),
+  userProfileAvatar: $('user-profile-avatar'),
+  userProfileName: $('user-profile-name'),
+  userProfileHandle: $('user-profile-handle'),
+  userProfileCloudCount: $('user-profile-cloud-count'),
+  userProfileLocalCount: $('user-profile-local-count'),
+  btnProfileMigrateLocal: $('btn-profile-migrate-local'),
+  btnProfileOpen2fa: $('btn-profile-open-2fa'),
+  btnUserLogout: $('btn-user-logout'),
 
   msmailConnectForm: $('msmail-connect-form'),
   inputMsCombo: $('input-ms-combo'),
@@ -773,7 +831,10 @@ async function apiFetch(path, options = {}) {
   if ((options.admin || options.withOptionalAdmin) && state.adminToken) {
     headers.set('Authorization', `Bearer ${state.adminToken}`);
   }
-  const res = await fetch(path, { ...options, headers });
+  if ((options.user || options.withOptionalUser) && state.userToken) {
+    headers.set('X-User-Token', state.userToken);
+  }
+  const res = await fetch(path, { credentials: 'same-origin', ...options, headers });
   const contentType = res.headers.get('content-type') || '';
   const data = contentType.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {
@@ -2223,22 +2284,545 @@ function clearTwoFaActive() {
   renderSavedTwoFaList();
 }
 
+const CLOUD_ICON_SVG =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>';
+const DEVICE_ICON_SVG =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>';
+
+function getCloudSecretSet() {
+  const set = new Set();
+  for (const item of state.twoFaCloud) {
+    if (item?.secret) set.add(cleanBase32Client(item.secret));
+  }
+  return set;
+}
+
+function getUnmigratedLocalTwoFa() {
+  const cloudSecrets = getCloudSecretSet();
+  return state.twoFaSaved
+    .filter((item) => item && item.secret && !cloudSecrets.has(cleanBase32Client(item.secret)))
+    .map((item) => ({ ...item, scope: 'local' }));
+}
+
+function getAllTwoFaEntries() {
+  const cloudEntries = state.twoFaCloud.map((item) => ({ ...item, scope: 'cloud' }));
+  const localEntries = getUnmigratedLocalTwoFa();
+  return [...cloudEntries, ...localEntries];
+}
+
+function findTwoFaEntryByIdAndScope(id, scope) {
+  if (scope === 'cloud') {
+    return state.twoFaCloud.find((item) => item.id === id) || null;
+  }
+  if (scope === 'local') {
+    return state.twoFaSaved.find((item) => item.id === id) || null;
+  }
+  return (
+    state.twoFaCloud.find((item) => item.id === id) ||
+    state.twoFaSaved.find((item) => item.id === id) ||
+    null
+  );
+}
+
+function syncTwoFaSaveScopeUI() {
+  const loggedIn = Boolean(state.userAuthenticated && state.userProfile);
+  if (els.twofaSaveScopeBar) {
+    els.twofaSaveScopeBar.classList.toggle('hidden', !loggedIn);
+  }
+  const activeScope = loggedIn ? (state.twoFaSaveScope === 'local' ? 'local' : 'cloud') : 'local';
+  if (els.btnScopeCloud) {
+    const isCloud = activeScope === 'cloud';
+    els.btnScopeCloud.classList.toggle('is-active', isCloud);
+    els.btnScopeCloud.setAttribute('aria-checked', String(isCloud));
+  }
+  if (els.btnScopeLocal) {
+    const isLocal = activeScope === 'local';
+    els.btnScopeLocal.classList.toggle('is-active', isLocal);
+    els.btnScopeLocal.setAttribute('aria-checked', String(isLocal));
+  }
+  if (els.btn2faSave) {
+    els.btn2faSave.textContent =
+      loggedIn && activeScope === 'cloud' ? 'Simpan ke Semua Perangkat' : 'Simpan ke Perangkat';
+  }
+}
+
+function setUserAuthTab(tab) {
+  const nextTab = tab === 'register' ? 'register' : 'login';
+  state.userAuthTab = nextTab;
+  const isReg = nextTab === 'register';
+
+  if (els.tabUserLogin) {
+    els.tabUserLogin.classList.toggle('is-active', !isReg);
+    els.tabUserLogin.setAttribute('aria-selected', String(!isReg));
+  }
+  if (els.tabUserRegister) {
+    els.tabUserRegister.classList.toggle('is-active', isReg);
+    els.tabUserRegister.setAttribute('aria-selected', String(isReg));
+  }
+  if (els.fieldUserDisplay) els.fieldUserDisplay.classList.toggle('hidden', !isReg);
+  if (els.fieldUserPasswordConfirm) els.fieldUserPasswordConfirm.classList.toggle('hidden', !isReg);
+  if (els.inputUserPassword) {
+    els.inputUserPassword.setAttribute('autocomplete', isReg ? 'new-password' : 'current-password');
+  }
+  if (els.userAuthSubtitle) {
+    els.userAuthSubtitle.textContent = isReg
+      ? 'Buat akun publik gratis untuk menyimpan dan mengakses kode 2FA kamu di HP, laptop, maupun browser lain.'
+      : 'Masuk dengan akun publik untuk membuka dan menyinkronkan kunci 2FA di semua perangkat.';
+  }
+  if (els.btnUserAuthSubmit) {
+    els.btnUserAuthSubmit.textContent = isReg ? 'Daftar & Sinkronkan 2FA' : 'Masuk & Sinkronkan 2FA';
+  }
+  if (els.userAuthError) {
+    els.userAuthError.classList.add('hidden');
+    els.userAuthError.textContent = '';
+  }
+}
+
+function syncUserAuthUI() {
+  const loggedIn = Boolean(state.userAuthenticated && state.userProfile);
+  const user = state.userProfile;
+  const unmigratedLocal = getUnmigratedLocalTwoFa();
+  const cloudCount = state.twoFaCloud.length;
+  const localCount = unmigratedLocal.length;
+
+  if (els.btnOpenUserAuth) {
+    els.btnOpenUserAuth.classList.toggle('is-logged-in', loggedIn);
+    els.btnOpenUserAuth.setAttribute(
+      'title',
+      loggedIn
+        ? `Akun aktif: @${user.username} (${cloudCount} kunci 2FA tersinkron)`
+        : 'Masuk atau daftar akun publik untuk sinkronisasi 2FA di semua perangkat'
+    );
+  }
+  if (els.headerUserDot) {
+    els.headerUserDot.classList.toggle('hidden', !loggedIn);
+  }
+  if (els.headerUserLabel) {
+    els.headerUserLabel.textContent = loggedIn ? `@${user.username}` : 'Masuk Akun';
+  }
+
+  syncTwoFaSaveScopeUI();
+
+  if (els.twofaSavedSubtitle) {
+    els.twofaSavedSubtitle.textContent = loggedIn
+      ? `Terhubung ke akun @${user.username}. Kunci bertanda Semua Perangkat otomatis muncul saat login di perangkat lain.`
+      : 'Simpan lokal di perangkat ini atau masuk akun publik untuk akses & sinkronisasi di semua perangkat.';
+  }
+
+  if (els.twofaSyncBanner && els.twofaSyncTitle && els.twofaSyncSub && els.twofaSyncActions) {
+    if (loggedIn) {
+      els.twofaSyncTitle.innerHTML = `${CLOUD_ICON_SVG}<span>Sinkronisasi Aktif · @${escapeHtml(user.username)}</span>`;
+      els.twofaSyncSub.textContent =
+        cloudCount > 0
+          ? `${cloudCount} kunci aktif di semua perangkat${localCount > 0 ? ` · ${localCount} masih lokal di perangkat ini` : ''}.`
+          : 'Akun aktif. Simpan kunci baru atau pindahkan kunci lokal agar bisa dibuka dari perangkat mana pun.';
+      els.twofaSyncActions.innerHTML = `
+        <button type="button" class="btn btn-soft btn-sm" id="btn-twofa-sync-refresh">Segarkan</button>
+        <button type="button" class="btn btn-sm" id="btn-twofa-open-account">Akun</button>
+      `;
+    } else {
+      els.twofaSyncTitle.innerHTML = `${CLOUD_ICON_SVG}<span>Sinkronisasi 2FA Semua Perangkat</span>`;
+      els.twofaSyncSub.textContent =
+        localCount > 0
+          ? `Ada ${localCount} kunci 2FA yang tersimpan hanya di perangkat ini. Masuk akun untuk mengganti aksesnya ke semua perangkat.`
+          : 'Masuk atau daftar akun publik agar kunci 2FA kamu bisa dibuka di HP, laptop, dan browser mana pun.';
+      els.twofaSyncActions.innerHTML = `
+        <button type="button" class="btn btn-primary btn-sm" id="btn-twofa-open-login">${localCount > 0 ? 'Masuk & Sinkronkan' : 'Masuk / Daftar'}</button>
+      `;
+    }
+  }
+
+  if (els.twofaMigrateBanner) {
+    const showMigrate = loggedIn && localCount > 0;
+    els.twofaMigrateBanner.classList.toggle('hidden', !showMigrate);
+    if (showMigrate) {
+      if (els.twofaMigrateTitle) {
+        els.twofaMigrateTitle.textContent = `${localCount} kunci 2FA masih hanya tersimpan di perangkat ini`;
+      }
+      if (els.twofaMigrateSub) {
+        els.twofaMigrateSub.textContent = `Ubah aksesnya ke akun @${user.username} agar langsung tersedia di semua perangkat yang login.`;
+      }
+      if (els.btnTwofaMigrateAll) {
+        els.btnTwofaMigrateAll.textContent = `Pindahkan Semua (${localCount}) ke Akun`;
+      }
+    }
+  }
+
+  if (els.twofaScopeFilters) {
+    const showFilters = loggedIn && cloudCount > 0 && localCount > 0;
+    els.twofaScopeFilters.classList.toggle('hidden', !showFilters);
+    if (!showFilters && state.twoFaFilter !== 'all') {
+      state.twoFaFilter = 'all';
+    }
+    els.twofaScopeFilters.querySelectorAll('[data-twofa-filter]').forEach((btn) => {
+      const f = btn.getAttribute('data-twofa-filter');
+      const active = state.twoFaFilter === f;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+      if (f === 'all') btn.textContent = `Semua (${cloudCount + localCount})`;
+      else if (f === 'cloud') btn.textContent = `Semua Perangkat (${cloudCount})`;
+      else if (f === 'local') btn.textContent = `Perangkat Ini (${localCount})`;
+    });
+  }
+
+  if (els.userAuthGuestView && els.userAuthProfileView) {
+    els.userAuthGuestView.classList.toggle('hidden', loggedIn);
+    els.userAuthProfileView.classList.toggle('hidden', !loggedIn);
+    if (els.userAuthModalHeading) {
+      els.userAuthModalHeading.textContent = loggedIn ? 'Akun Publik AMC Mail' : 'Akun 2FA Publik';
+    }
+    if (loggedIn && user) {
+      const initial = String(user.displayName || user.username || 'A').trim().charAt(0).toUpperCase() || 'A';
+      if (els.userProfileAvatar) els.userProfileAvatar.textContent = initial;
+      if (els.userProfileName) els.userProfileName.textContent = user.displayName || user.username;
+      if (els.userProfileHandle) els.userProfileHandle.textContent = `@${user.username}`;
+      if (els.userProfileCloudCount) els.userProfileCloudCount.textContent = String(cloudCount);
+      if (els.userProfileLocalCount) els.userProfileLocalCount.textContent = String(localCount);
+      if (els.btnProfileMigrateLocal) {
+        els.btnProfileMigrateLocal.classList.toggle('hidden', localCount === 0);
+        els.btnProfileMigrateLocal.textContent = `Pindahkan ${localCount} Kunci Perangkat ke Semua Perangkat`;
+      }
+    } else if (els.userAuthMigrateBox) {
+      const pendingItem = state.pendingUpgradeLocalId
+        ? state.twoFaSaved.find((k) => k.id === state.pendingUpgradeLocalId)
+        : null;
+      const hasLocal = state.twoFaSaved.length > 0;
+      els.userAuthMigrateBox.classList.toggle('hidden', !hasLocal);
+      if (hasLocal) {
+        if (pendingItem) {
+          els.userAuthMigrateHeadText.textContent = `Kunci "${pendingItem.label || 'Akun 2FA'}" siap dibuka ke semua perangkat`;
+          els.userAuthMigrateCheckboxLabel.textContent =
+            state.twoFaSaved.length > 1
+              ? `Sekaligus pindahkan seluruh ${state.twoFaSaved.length} kunci perangkat ini ke akun setelah masuk (jika tidak dicentang, hanya "${pendingItem.label || 'Akun 2FA'}" yang dipindahkan)`
+              : `Langsung pindahkan "${pendingItem.label || 'Akun 2FA'}" ke semua perangkat setelah masuk`;
+        } else {
+          els.userAuthMigrateHeadText.textContent = `Ditemukan ${state.twoFaSaved.length} kunci 2FA tersimpan di perangkat ini`;
+          els.userAuthMigrateCheckboxLabel.textContent =
+            'Langsung pindahkan semua kunci perangkat ini agar bisa diakses di semua perangkat setelah masuk';
+        }
+      }
+    }
+  }
+}
+
+function openUserAuthModal({ tab = 'login', pendingLocalId = null } = {}) {
+  if (!els.userAuthModal) return;
+  state.lastFocusedBeforeModal = document.activeElement;
+  state.pendingUpgradeLocalId = pendingLocalId || null;
+  if (!state.userAuthenticated) {
+    setUserAuthTab(tab);
+    if (els.checkUserAuthMigrate) els.checkUserAuthMigrate.checked = true;
+  }
+  syncUserAuthUI();
+  els.userAuthModal.classList.remove('hidden');
+  if (!state.userAuthenticated && els.inputUserUsername) {
+    setTimeout(() => els.inputUserUsername.focus(), 40);
+  }
+}
+
+function closeUserAuthModal() {
+  if (!els.userAuthModal) return;
+  els.userAuthModal.classList.add('hidden');
+  state.pendingUpgradeLocalId = null;
+  if (els.userAuthError) {
+    els.userAuthError.classList.add('hidden');
+    els.userAuthError.textContent = '';
+  }
+  if (els.inputUserPassword) els.inputUserPassword.value = '';
+  if (els.inputUserPasswordConfirm) els.inputUserPasswordConfirm.value = '';
+  if (state.lastFocusedBeforeModal && typeof state.lastFocusedBeforeModal.focus === 'function') {
+    state.lastFocusedBeforeModal.focus();
+  }
+}
+
+async function loadUserCloudTwoFa({ silent = false } = {}) {
+  if (!state.userAuthenticated) {
+    state.twoFaCloud = [];
+    syncUserAuthUI();
+    await renderSavedTwoFaList();
+    return;
+  }
+  try {
+    const res = await apiFetch('/api/user/2fa', { user: true });
+    state.twoFaCloud = Array.isArray(res.keys) ? res.keys : [];
+    syncUserAuthUI();
+    await renderSavedTwoFaList();
+    if (!silent) {
+      showToast(`Sinkronisasi selesai (${state.twoFaCloud.length} kunci di semua perangkat).`, 'success');
+    }
+  } catch (err) {
+    if (err.status === 401) {
+      clearUserSessionLocal();
+      syncUserAuthUI();
+      await renderSavedTwoFaList();
+      if (!silent) showToast('Sesi akun berakhir. Silakan masuk ulang.', 'error');
+    } else if (!silent) {
+      showToast(`Gagal memuat kunci 2FA akun: ${err.message}`, 'error');
+    }
+  }
+}
+
+function clearUserSessionLocal() {
+  state.userToken = '';
+  state.userAuthenticated = false;
+  state.userProfile = null;
+  state.twoFaCloud = [];
+  state.twoFaFilter = 'all';
+  try {
+    localStorage.removeItem(STORAGE_KEYS.userToken);
+  } catch {}
+}
+
+async function migrateLocalKeysToCloud(localItems, { silentToast = false } = {}) {
+  if (!state.userAuthenticated) {
+    openUserAuthModal({ tab: 'login' });
+    return false;
+  }
+  const list = (localItems || []).filter((item) => item && item.secret);
+  if (list.length === 0) return true;
+
+  const res = await apiFetch('/api/user/2fa/import', {
+    method: 'POST',
+    user: true,
+    body: JSON.stringify({
+      items: list.map((item) => ({
+        label: item.label || 'Akun 2FA',
+        secret: item.secret,
+        digits: item.digits || 6,
+        period: item.period || 30,
+        algorithm: item.algorithm || 'SHA-1',
+        createdAt: item.createdAt || Date.now(),
+      })),
+    }),
+  });
+
+  state.twoFaCloud = Array.isArray(res.keys) ? res.keys : state.twoFaCloud;
+  const cloudSecrets = getCloudSecretSet();
+  state.twoFaSaved = state.twoFaSaved.filter((item) => !cloudSecrets.has(cleanBase32Client(item.secret)));
+  persistSavedTwoFa();
+  syncUserAuthUI();
+  await renderSavedTwoFaList();
+
+  if (!silentToast) {
+    const movedTotal = Number(res.importedCount || 0) + Number(res.updatedCount || 0);
+    showToast(
+      `${movedTotal} kunci 2FA berhasil diubah aksesnya ke Semua Perangkat (@${state.userProfile.username}).`,
+      'success'
+    );
+  }
+  return true;
+}
+
+async function upgradeSingleLocalKeyToCloud(localId) {
+  const found = state.twoFaSaved.find((item) => item.id === localId);
+  if (!found) return;
+
+  if (!state.userAuthenticated) {
+    openUserAuthModal({ tab: 'login', pendingLocalId: localId });
+    return;
+  }
+
+  try {
+    const res = await apiFetch('/api/user/2fa', {
+      method: 'POST',
+      user: true,
+      body: JSON.stringify({
+        label: found.label || 'Akun 2FA',
+        secret: found.secret,
+        createdAt: found.createdAt || Date.now(),
+      }),
+    });
+    state.twoFaCloud = Array.isArray(res.keys) ? res.keys : state.twoFaCloud;
+    const targetClean = cleanBase32Client(found.secret);
+    state.twoFaSaved = state.twoFaSaved.filter((item) => cleanBase32Client(item.secret) !== targetClean);
+    persistSavedTwoFa();
+    syncUserAuthUI();
+    await renderSavedTwoFaList();
+    showToast(`"${found.label || 'Akun 2FA'}" sekarang bisa diakses di semua perangkat.`, 'success');
+  } catch (err) {
+    showToast(`Gagal mengubah akses ke semua perangkat: ${err.message}`, 'error');
+  }
+}
+
+async function downgradeSingleCloudKeyToLocal(cloudId) {
+  const found = state.twoFaCloud.find((item) => item.id === cloudId);
+  if (!found) return;
+
+  const ok = await amcConfirm({
+    title: 'Ubah ke Perangkat Ini Saja?',
+    message: `Kunci "${found.label || 'Akun 2FA'}" akan dipindahkan ke browser perangkat ini saja dan tidak lagi muncul saat login di perangkat lain.`,
+    confirmText: 'Pindah ke Perangkat',
+    cancelText: 'Batal',
+    danger: false,
+  });
+  if (!ok) return;
+
+  // Persist locally FIRST so the 2FA secret is never lost if network fails.
+  const targetClean = cleanBase32Client(found.secret);
+  const existingIdx = state.twoFaSaved.findIndex((item) => cleanBase32Client(item.secret) === targetClean);
+  if (existingIdx >= 0) {
+    state.twoFaSaved[existingIdx].label = found.label || state.twoFaSaved[existingIdx].label;
+  } else {
+    state.twoFaSaved.unshift({
+      id: `2fa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      label: found.label || 'Akun 2FA',
+      secret: found.secret,
+      digits: found.digits || 6,
+      period: found.period || 30,
+      algorithm: found.algorithm || 'SHA-1',
+      createdAt: found.createdAt || Date.now(),
+    });
+  }
+  persistSavedTwoFa();
+
+  try {
+    const res = await apiFetch(`/api/user/2fa/${encodeURIComponent(cloudId)}`, {
+      method: 'DELETE',
+      user: true,
+    });
+    state.twoFaCloud = Array.isArray(res.keys)
+      ? res.keys
+      : state.twoFaCloud.filter((item) => item.id !== cloudId);
+    syncUserAuthUI();
+    await renderSavedTwoFaList();
+    showToast(`"${found.label || 'Akun 2FA'}" dipindahkan ke perangkat ini saja.`, 'success');
+  } catch (err) {
+    showToast(`Gagal memperbarui server: ${err.message}`, 'error');
+  }
+}
+
+async function handleUserAuthSubmit(e) {
+  e.preventDefault();
+  if (state.userAuthBusy) return;
+
+  const isReg = state.userAuthTab === 'register';
+  const username = String(els.inputUserUsername?.value || '').trim().toLowerCase();
+  const displayName = String(els.inputUserDisplay?.value || '').trim();
+  const password = String(els.inputUserPassword?.value || '');
+  const confirmPass = String(els.inputUserPasswordConfirm?.value || '');
+
+  const showErr = (msg) => {
+    if (els.userAuthError) {
+      els.userAuthError.textContent = msg;
+      els.userAuthError.classList.remove('hidden');
+    }
+  };
+
+  if (els.userAuthError) els.userAuthError.classList.add('hidden');
+
+  if (username.length < 3) {
+    showErr('Username atau email minimal 3 karakter.');
+    els.inputUserUsername?.focus();
+    return;
+  }
+  if (password.length < 6) {
+    showErr('Password minimal 6 karakter.');
+    els.inputUserPassword?.focus();
+    return;
+  }
+  if (isReg && password !== confirmPass) {
+    showErr('Konfirmasi password tidak cocok.');
+    els.inputUserPasswordConfirm?.focus();
+    return;
+  }
+
+  const pendingLocalId = state.pendingUpgradeLocalId;
+  const shouldMigrateAll = Boolean(els.checkUserAuthMigrate?.checked);
+
+  state.userAuthBusy = true;
+  if (els.btnUserAuthSubmit) {
+    els.btnUserAuthSubmit.disabled = true;
+    els.btnUserAuthSubmit.textContent = isReg ? 'Mendaftarkan Akun...' : 'Memverifikasi...';
+  }
+
+  try {
+    const endpoint = isReg ? '/api/user/register' : '/api/user/login';
+    const payload = isReg ? { username, displayName, password } : { username, password };
+    const res = await apiFetch(endpoint, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+
+    state.userToken = res.token || '';
+    state.userAuthenticated = true;
+    state.userProfile = res.user;
+    state.twoFaSaveScope = 'cloud';
+    try {
+      localStorage.setItem(STORAGE_KEYS.userToken, state.userToken);
+    } catch {}
+
+    await loadUserCloudTwoFa({ silent: true });
+
+    let migratedMsg = '';
+    const unmigrated = getUnmigratedLocalTwoFa();
+    if (shouldMigrateAll && unmigrated.length > 0) {
+      await migrateLocalKeysToCloud(unmigrated, { silentToast: true });
+      migratedMsg = ` & ${unmigrated.length} kunci perangkat dipindahkan ke semua perangkat`;
+    } else if (pendingLocalId) {
+      const target = state.twoFaSaved.find((k) => k.id === pendingLocalId);
+      if (target) {
+        await migrateLocalKeysToCloud([target], { silentToast: true });
+        migratedMsg = ` & "${target.label || 'Akun 2FA'}" dipindahkan ke semua perangkat`;
+      }
+    }
+
+    closeUserAuthModal();
+    syncUserAuthUI();
+    await renderSavedTwoFaList();
+    spawnSkySparkles(els.btnOpenUserAuth, 6, 'sky');
+    showToast(
+      `${isReg ? 'Akun berhasil dibuat' : 'Berhasil masuk'} sebagai @${res.user.username}${migratedMsg}.`,
+      'success'
+    );
+  } catch (err) {
+    showErr(err.message || 'Gagal memproses login akun.');
+  } finally {
+    state.userAuthBusy = false;
+    if (els.btnUserAuthSubmit) {
+      els.btnUserAuthSubmit.disabled = false;
+      els.btnUserAuthSubmit.textContent = isReg ? 'Daftar & Sinkronkan 2FA' : 'Masuk & Sinkronkan 2FA';
+    }
+  }
+}
+
+async function handleUserLogout() {
+  try {
+    await apiFetch('/api/user/logout', { method: 'POST', user: true });
+  } catch {}
+  clearUserSessionLocal();
+  closeUserAuthModal();
+  syncUserAuthUI();
+  await renderSavedTwoFaList();
+  showToast('Berhasil keluar dari akun publik. Kunci lokal di perangkat ini tetap aman.');
+}
+
 async function renderSavedTwoFaList() {
   if (!els.twofaSavedList) return;
-  els.twofaSavedCount.textContent = String(state.twoFaSaved.length);
+  const allEntries = getAllTwoFaEntries();
+  els.twofaSavedCount.textContent = String(allEntries.length);
 
-  if (state.twoFaSaved.length === 0) {
+  const visibleEntries =
+    state.twoFaFilter === 'cloud'
+      ? allEntries.filter((item) => item.scope === 'cloud')
+      : state.twoFaFilter === 'local'
+        ? allEntries.filter((item) => item.scope === 'local')
+        : allEntries;
+
+  if (visibleEntries.length === 0) {
+    const emptyHint = state.userAuthenticated
+      ? 'Tempel setup key di sebelah kiri lalu klik <strong>Simpan ke Semua Perangkat</strong> agar kode 6 digit langsung tersedia di semua perangkat.'
+      : 'Tempel setup key di sebelah kiri lalu klik <strong>Simpan ke Perangkat</strong>, atau masuk akun publik untuk menyimpan ke semua perangkat.';
     els.twofaSavedList.innerHTML = `
       <div class="state-panel" style="padding:24px 18px;">
         <h3>Belum Ada Kunci Tersimpan</h3>
-        <p>Tempel setup key di sebelah kiri lalu klik <strong>Simpan ke Perangkat</strong> agar kode 6 digit selalu siap dipakai kapan saja.</p>
+        <p>${emptyHint}</p>
       </div>
     `;
     return;
   }
 
   const itemsWithCodes = await Promise.all(
-    state.twoFaSaved.map(async (item) => {
+    visibleEntries.map(async (item) => {
       try {
         const code = await computeClientTotpCode(item.secret, item);
         return { ...item, liveCode: code };
@@ -2250,18 +2834,30 @@ async function renderSavedTwoFaList() {
 
   els.twofaSavedList.innerHTML = itemsWithCodes
     .map((item) => {
+      const isCloud = item.scope === 'cloud';
       const isActive = state.twoFaActive && state.twoFaActive.secret === item.secret;
+      const scopeBadge = isCloud
+        ? `<span class="twofa-scope-pill is-cloud">${CLOUD_ICON_SVG}<span>Semua Perangkat</span></span>`
+        : `<span class="twofa-scope-pill is-local">${DEVICE_ICON_SVG}<span>Perangkat Ini</span></span>`;
+      const accessSwitchBtn = isCloud
+        ? `<button type="button" class="btn btn-sm btn-access-switch" data-2fa-move-local="${escapeHtml(item.id)}" title="Ubah akses menjadi hanya di perangkat ini">${DEVICE_ICON_SVG}<span>Ke Perangkat Ini</span></button>`
+        : `<button type="button" class="btn btn-soft btn-sm btn-access-switch" data-2fa-upgrade-cloud="${escapeHtml(item.id)}" title="Ubah akses kunci ini ke semua perangkat yang login">${CLOUD_ICON_SVG}<span>Ke Semua Perangkat</span></button>`;
+
       return `
-        <div class="twofa-saved-item ${isActive ? 'is-active' : ''}" data-saved-id="${escapeHtml(item.id)}">
+        <div class="twofa-saved-item ${isCloud ? 'is-cloud' : 'is-local'} ${isActive ? 'is-active' : ''}" data-saved-id="${escapeHtml(item.id)}" data-saved-scope="${isCloud ? 'cloud' : 'local'}">
           <div class="twofa-saved-meta">
             <div class="twofa-saved-name">${escapeHtml(item.label || 'Akun 2FA')}</div>
-            <div class="twofa-saved-hint mono">${escapeHtml(maskSecretHint(item.secret))}</div>
+            <div class="twofa-saved-subrow">
+              <span class="twofa-saved-hint mono">${escapeHtml(maskSecretHint(item.secret))}</span>
+              ${scopeBadge}
+            </div>
           </div>
           <div class="twofa-saved-right">
             <span class="twofa-saved-live mono">${escapeHtml(formatOtpDigits(item.liveCode))}</span>
             <button type="button" class="btn btn-primary btn-sm btn-copy-anim" data-2fa-copy="${escapeHtml(item.liveCode)}" data-2fa-name="${escapeHtml(item.label || 'Akun 2FA')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>Salin</span></button>
-            <button type="button" class="btn btn-soft btn-sm" data-2fa-use="${escapeHtml(item.id)}">Buka</button>
-            <button type="button" class="btn btn-sm btn-danger-outline" data-2fa-delete="${escapeHtml(item.id)}">${TRASH_SVG}<span>Hapus</span></button>
+            <button type="button" class="btn btn-soft btn-sm" data-2fa-use="${escapeHtml(item.id)}" data-2fa-scope="${isCloud ? 'cloud' : 'local'}">Buka</button>
+            ${accessSwitchBtn}
+            <button type="button" class="btn btn-sm btn-danger-outline" data-2fa-delete="${escapeHtml(item.id)}" data-2fa-scope="${isCloud ? 'cloud' : 'local'}">${TRASH_SVG}<span>Hapus</span></button>
           </div>
         </div>
       `;
@@ -2388,7 +2984,7 @@ async function refreshTwoFaCodes() {
       if (changed) pulseCodeElement(els.twofaCurrentCode);
     } catch {}
   }
-  if (state.twoFaSaved.length > 0) {
+  if (getAllTwoFaEntries().length > 0) {
     await renderSavedTwoFaList();
   }
   if (state.twoFaSharedView?.id) {
@@ -4232,6 +4828,13 @@ function bindEvents() {
 
   els.btn2faClear.addEventListener('click', clearTwoFaActive);
 
+  document.querySelectorAll('[data-save-scope]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.twoFaSaveScope = btn.getAttribute('data-save-scope') === 'local' ? 'local' : 'cloud';
+      syncTwoFaSaveScopeUI();
+    });
+  });
+
   els.btn2faSave.addEventListener('click', async () => {
     const parsed = parseClientTotpInput(els.input2faSecret.value, els.input2faLabel.value);
     if (!parsed.valid) {
@@ -4240,8 +4843,35 @@ function bindEvents() {
       els.input2faSecret.focus();
       return;
     }
-    const label = parsed.label || els.input2faLabel.value.trim() || `Akun ${state.twoFaSaved.length + 1}`;
-    const existingIdx = state.twoFaSaved.findIndex((item) => item.secret === parsed.secret);
+    const allCount = getAllTwoFaEntries().length;
+    const label = parsed.label || els.input2faLabel.value.trim() || `Akun ${allCount + 1}`;
+    const saveToCloud = state.userAuthenticated && state.twoFaSaveScope !== 'local';
+
+    if (saveToCloud) {
+      els.btn2faSave.disabled = true;
+      try {
+        const res = await apiFetch('/api/user/2fa', {
+          method: 'POST',
+          user: true,
+          body: JSON.stringify({ label, secret: parsed.secret }),
+        });
+        state.twoFaCloud = Array.isArray(res.keys) ? res.keys : state.twoFaCloud;
+        const cleanSec = cleanBase32Client(parsed.secret);
+        state.twoFaSaved = state.twoFaSaved.filter((item) => cleanBase32Client(item.secret) !== cleanSec);
+        persistSavedTwoFa();
+        syncUserAuthUI();
+        spawnSkySparkles(els.btn2faSave, 5, 'sky');
+        await activateTwoFaEntry({ ...parsed, label });
+        showToast(`Kunci 2FA "${label}" disimpan ke akun @${state.userProfile.username} (semua perangkat).`, 'success');
+      } catch (err) {
+        showToast(`Gagal menyimpan ke semua perangkat: ${err.message}`, 'error');
+      } finally {
+        els.btn2faSave.disabled = false;
+      }
+      return;
+    }
+
+    const existingIdx = state.twoFaSaved.findIndex((item) => cleanBase32Client(item.secret) === parsed.secret);
     if (existingIdx >= 0) {
       state.twoFaSaved[existingIdx].label = label;
     } else {
@@ -4256,6 +4886,7 @@ function bindEvents() {
       });
     }
     persistSavedTwoFa();
+    syncUserAuthUI();
     spawnSkySparkles(els.btn2faSave, 5, 'sky');
     await activateTwoFaEntry({ ...parsed, label });
     showToast(`Kunci 2FA "${label}" disimpan di perangkat ini.`, 'success');
@@ -4288,6 +4919,44 @@ function bindEvents() {
     }
   });
 
+  if (els.twofaSyncBanner) {
+    els.twofaSyncBanner.addEventListener('click', (e) => {
+      if (e.target.closest('#btn-twofa-open-login')) {
+        openUserAuthModal({ tab: 'login' });
+      } else if (e.target.closest('#btn-twofa-open-account')) {
+        openUserAuthModal();
+      } else if (e.target.closest('#btn-twofa-sync-refresh')) {
+        loadUserCloudTwoFa({ silent: false });
+      }
+    });
+  }
+
+  if (els.btnTwofaMigrateAll) {
+    els.btnTwofaMigrateAll.addEventListener('click', async () => {
+      const unmigrated = getUnmigratedLocalTwoFa();
+      if (unmigrated.length === 0) return;
+      els.btnTwofaMigrateAll.disabled = true;
+      try {
+        await migrateLocalKeysToCloud(unmigrated);
+        spawnSkySparkles(els.btnTwofaMigrateAll, 6, 'sky');
+      } catch (err) {
+        showToast(`Gagal memindahkan kunci ke akun: ${err.message}`, 'error');
+      } finally {
+        els.btnTwofaMigrateAll.disabled = false;
+      }
+    });
+  }
+
+  if (els.twofaScopeFilters) {
+    els.twofaScopeFilters.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-twofa-filter]');
+      if (!btn) return;
+      state.twoFaFilter = btn.getAttribute('data-twofa-filter') || 'all';
+      syncUserAuthUI();
+      await renderSavedTwoFaList();
+    });
+  }
+
   els.twofaSavedList.addEventListener('click', async (e) => {
     const copyBtn = e.target.closest('[data-2fa-copy]');
     if (copyBtn) {
@@ -4299,7 +4968,8 @@ function bindEvents() {
     const useBtn = e.target.closest('[data-2fa-use]');
     if (useBtn) {
       const id = useBtn.getAttribute('data-2fa-use');
-      const found = state.twoFaSaved.find((item) => item.id === id);
+      const scope = useBtn.getAttribute('data-2fa-scope') || '';
+      const found = findTwoFaEntryByIdAndScope(id, scope);
       if (found) {
         els.input2faLabel.value = found.label || '';
         els.input2faSecret.value = found.secret || '';
@@ -4308,16 +4978,129 @@ function bindEvents() {
       return;
     }
 
+    const upgradeBtn = e.target.closest('[data-2fa-upgrade-cloud]');
+    if (upgradeBtn) {
+      const id = upgradeBtn.getAttribute('data-2fa-upgrade-cloud');
+      upgradeBtn.disabled = true;
+      try {
+        await upgradeSingleLocalKeyToCloud(id);
+      } finally {
+        if (upgradeBtn.isConnected) upgradeBtn.disabled = false;
+      }
+      return;
+    }
+
+    const downgradeBtn = e.target.closest('[data-2fa-move-local]');
+    if (downgradeBtn) {
+      const id = downgradeBtn.getAttribute('data-2fa-move-local');
+      downgradeBtn.disabled = true;
+      try {
+        await downgradeSingleCloudKeyToLocal(id);
+      } finally {
+        if (downgradeBtn.isConnected) downgradeBtn.disabled = false;
+      }
+      return;
+    }
+
     const delBtn = e.target.closest('[data-2fa-delete]');
     if (delBtn) {
       const id = delBtn.getAttribute('data-2fa-delete');
+      const scope = delBtn.getAttribute('data-2fa-scope') || 'local';
+      if (scope === 'cloud') {
+        const found = state.twoFaCloud.find((item) => item.id === id);
+        const ok = await amcConfirm({
+          title: 'Hapus Kunci 2FA dari Semua Perangkat?',
+          message: `Kunci "${found?.label || 'Akun 2FA'}" akan dihapus dari akun @${state.userProfile?.username || ''} dan tidak dapat diakses lagi dari perangkat mana pun.`,
+          confirmText: 'Ya, Hapus',
+          cancelText: 'Batal',
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          await animateRemove(delBtn.closest('.twofa-saved-item'));
+          const res = await apiFetch(`/api/user/2fa/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            user: true,
+          });
+          state.twoFaCloud = Array.isArray(res.keys)
+            ? res.keys
+            : state.twoFaCloud.filter((item) => item.id !== id);
+          syncUserAuthUI();
+          await renderSavedTwoFaList();
+          showToast('Kunci 2FA dihapus dari akun semua perangkat.');
+        } catch (err) {
+          showToast(`Gagal menghapus kunci 2FA: ${err.message}`, 'error');
+        }
+        return;
+      }
+
       await animateRemove(delBtn.closest('.twofa-saved-item'));
       state.twoFaSaved = state.twoFaSaved.filter((item) => item.id !== id);
       persistSavedTwoFa();
+      syncUserAuthUI();
       await renderSavedTwoFaList();
       showToast('Kunci 2FA dihapus dari perangkat ini.');
     }
   });
+
+  /* Public User Auth & Profile Modal Events */
+  if (els.btnOpenUserAuth) {
+    els.btnOpenUserAuth.addEventListener('click', () => openUserAuthModal({ tab: 'login' }));
+  }
+  if (els.btnCloseUserAuth) {
+    els.btnCloseUserAuth.addEventListener('click', closeUserAuthModal);
+  }
+  if (els.userAuthModal) {
+    els.userAuthModal.addEventListener('click', (e) => {
+      if (e.target === els.userAuthModal) closeUserAuthModal();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && els.userAuthModal && !els.userAuthModal.classList.contains('hidden')) {
+      closeUserAuthModal();
+    }
+  });
+  document.querySelectorAll('[data-user-auth-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => setUserAuthTab(btn.getAttribute('data-user-auth-tab')));
+  });
+  if (els.btnUserTogglePass && els.inputUserPassword) {
+    els.btnUserTogglePass.addEventListener('click', () => {
+      const show = els.inputUserPassword.type === 'password';
+      els.inputUserPassword.type = show ? 'text' : 'password';
+      if (els.inputUserPasswordConfirm) {
+        els.inputUserPasswordConfirm.type = show ? 'text' : 'password';
+      }
+      els.btnUserTogglePass.classList.toggle('is-revealed', show);
+      els.btnUserTogglePass.setAttribute('aria-pressed', String(show));
+      els.btnUserTogglePass.setAttribute('aria-label', show ? 'Sembunyikan password' : 'Tampilkan password');
+    });
+  }
+  if (els.userAuthForm) {
+    els.userAuthForm.addEventListener('submit', handleUserAuthSubmit);
+  }
+  if (els.btnUserLogout) {
+    els.btnUserLogout.addEventListener('click', handleUserLogout);
+  }
+  if (els.btnProfileOpen2fa) {
+    els.btnProfileOpen2fa.addEventListener('click', () => {
+      closeUserAuthModal();
+      setPublicTool('2fa', { pushUrl: true });
+    });
+  }
+  if (els.btnProfileMigrateLocal) {
+    els.btnProfileMigrateLocal.addEventListener('click', async () => {
+      const unmigrated = getUnmigratedLocalTwoFa();
+      if (unmigrated.length === 0) return;
+      els.btnProfileMigrateLocal.disabled = true;
+      try {
+        await migrateLocalKeysToCloud(unmigrated);
+      } catch (err) {
+        showToast(`Gagal memindahkan kunci perangkat: ${err.message}`, 'error');
+      } finally {
+        els.btnProfileMigrateLocal.disabled = false;
+      }
+    });
+  }
 
   els.twofaSharesList.addEventListener('click', (e) => {
     const copyBtn = e.target.closest('[data-share-copy]');
@@ -5580,6 +6363,7 @@ async function init() {
 
   syncThemeUI();
   loadTwoFaLocalState();
+  syncUserAuthUI();
   initCustomDropdownEngine();
   syncCustomDropdowns();
   syncPublicToolPanels();
@@ -5589,6 +6373,10 @@ async function init() {
 
   try {
     state.adminToken = sessionStorage.getItem(STORAGE_KEYS.adminToken) || '';
+  } catch {}
+
+  try {
+    state.userToken = localStorage.getItem(STORAGE_KEYS.userToken) || '';
   } catch {}
 
   bindEvents();
@@ -5616,6 +6404,20 @@ async function init() {
     state.retentionHours = domRes.retentionHours;
     state.blockedUsernames = domRes.blockedUsernames || [];
 
+    if (state.userToken) {
+      try {
+        const userSess = await apiFetch('/api/user/session', { user: true });
+        if (userSess?.user) {
+          state.userAuthenticated = true;
+          state.userProfile = userSess.user;
+          await loadUserCloudTwoFa({ silent: true });
+        }
+      } catch {
+        clearUserSessionLocal();
+        syncUserAuthUI();
+      }
+    }
+
     if (state.adminToken) {
       try {
         const sess = await apiFetch('/api/admin/session', { admin: true });
@@ -5632,6 +6434,7 @@ async function init() {
 
     renderDomainControls();
     syncModeShell();
+    syncUserAuthUI();
 
     if (state.adminAuthenticated) {
       await loadAdminAll();

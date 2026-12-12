@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/css/style.css?v=20261203">
+  <link rel="stylesheet" href="/css/style.css?v=20261212d">
   <link rel="stylesheet" href="/css/amc-seasonal.css?v=20261212b">
 </head>
 <body>
@@ -253,6 +253,15 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg>
           <span>AMC Order</span>
         </a>
+
+        <button type="button" class="header-user-btn" id="btn-open-user-auth" aria-label="Masuk Akun 2FA" title="Masuk atau daftar akun publik untuk sinkronisasi 2FA di semua perangkat">
+          <span class="header-user-dot hidden" id="header-user-dot" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="header-user-label">Masuk Akun</span>
+        </button>
 
         <!-- Sleepy Blob theme switch (AMC sky blue): bangun = terang, tidur = gelap -->
         <button type="button" class="blob-toggle" id="btn-theme-toggle" role="switch" aria-checked="false" aria-label="Mode gelap" title="Ganti tema terang atau gelap">
@@ -1188,6 +1197,20 @@
                   </div>
                 </div>
 
+                <div class="twofa-save-scope-bar hidden" id="twofa-save-scope-bar">
+                  <span class="twofa-save-scope-label">Tujuan penyimpanan kunci baru:</span>
+                  <div class="twofa-scope-switch" role="radiogroup" aria-label="Pilih lokasi simpan kunci 2FA">
+                    <button type="button" class="twofa-scope-opt is-active" data-save-scope="cloud" id="btn-scope-cloud" aria-checked="true" role="radio">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+                      <span>Semua Perangkat</span>
+                    </button>
+                    <button type="button" class="twofa-scope-opt" data-save-scope="local" id="btn-scope-local" aria-checked="false" role="radio">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>
+                      <span>Perangkat Ini</span>
+                    </button>
+                  </div>
+                </div>
+
                 <div class="twofa-form-actions">
                   <button type="submit" class="btn btn-primary" id="btn-2fa-generate">Buat Kode 2FA</button>
                   <button type="button" class="btn btn-soft" id="btn-2fa-save">Simpan ke Perangkat</button>
@@ -1251,15 +1274,44 @@
             </section>
           </div>
 
-          <!-- Right Column: Saved 2FA Keys on This Device & Active Share Links -->
+          <!-- Right Column: Saved 2FA Keys (Cloud Synced & Local Device) + Active Share Links -->
           <aside class="twofa-side-col" aria-label="Daftar Kunci 2FA Tersimpan">
             <section class="admin-card twofa-saved-card">
               <div class="admin-card-head">
                 <div>
                   <h2>Kunci 2FA Tersimpan</h2>
-                  <p class="card-sub">Tersimpan lokal di browser perangkat ini dengan kode 6 digit yang selalu diperbarui otomatis.</p>
+                  <p class="card-sub" id="twofa-saved-subtitle">Simpan lokal di perangkat ini atau masuk akun untuk sinkronisasi otomatis ke semua perangkat.</p>
                 </div>
                 <span class="unified-count-pill"><span id="twofa-saved-count">0</span> akun</span>
+              </div>
+
+              <!-- Public Account Sync Status Strip -->
+              <div class="twofa-sync-banner" id="twofa-sync-banner">
+                <div class="twofa-sync-copy">
+                  <div class="twofa-sync-title" id="twofa-sync-title">Sinkronisasi Semua Perangkat</div>
+                  <p class="twofa-sync-sub" id="twofa-sync-sub">Masuk atau daftar akun publik agar kunci 2FA bisa diakses di HP, laptop, dan browser mana pun.</p>
+                </div>
+                <div class="twofa-sync-actions" id="twofa-sync-actions">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-twofa-open-login">Masuk / Daftar</button>
+                </div>
+              </div>
+
+              <!-- Existing Local-Device Keys Migration Callout (shown when logged in + local keys exist) -->
+              <div class="twofa-migrate-banner hidden" id="twofa-migrate-banner">
+                <div class="twofa-sync-copy">
+                  <div class="twofa-sync-title" id="twofa-migrate-title">Kunci perangkat siap dibuka ke semua perangkat</div>
+                  <p class="twofa-sync-sub" id="twofa-migrate-sub">Pindahkan kunci yang sudah terlanjur tersimpan di perangkat ini ke akun kamu agar bisa login dari perangkat mana pun.</p>
+                </div>
+                <div class="twofa-sync-actions">
+                  <button type="button" class="btn btn-primary btn-sm" id="btn-twofa-migrate-all">Pindahkan Semua ke Akun</button>
+                </div>
+              </div>
+
+              <!-- Scope Filter Pills (shown when both cloud & local keys exist) -->
+              <div class="twofa-scope-filters hidden" id="twofa-scope-filters" role="tablist" aria-label="Filter akses kunci 2FA">
+                <button type="button" class="twofa-filter-pill is-active" data-twofa-filter="all" role="tab" aria-selected="true">Semua</button>
+                <button type="button" class="twofa-filter-pill" data-twofa-filter="cloud" role="tab" aria-selected="false">Semua Perangkat</button>
+                <button type="button" class="twofa-filter-pill" data-twofa-filter="local" role="tab" aria-selected="false">Perangkat Ini</button>
               </div>
 
               <div class="twofa-saved-list" id="twofa-saved-list" aria-live="polite"></div>
@@ -1653,6 +1705,116 @@
     </div>
   </nav>
 
+  <!-- Public Account Modal (Login, Register & Cross-Device 2FA Sync Profile) -->
+  <div class="modal-backdrop hidden" id="user-auth-modal" role="dialog" aria-modal="true" aria-labelledby="user-auth-modal-title">
+    <div class="modal-panel is-compact">
+      <div class="modal-head">
+        <h2 class="modal-title" id="user-auth-modal-title">
+          <span class="modal-title-logo"><img src="/assets/amc-logo.png" alt="" width="22" height="22"></span>
+          <span id="user-auth-modal-heading">Akun 2FA Publik</span>
+        </h2>
+        <button type="button" class="btn btn-sm" id="btn-close-user-auth" aria-label="Tutup Akun Publik">Tutup</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Guest View: Login or Register -->
+        <div id="user-auth-guest-view">
+          <div class="user-auth-tabs" role="tablist" aria-label="Pilih mode masuk atau daftar">
+            <button type="button" class="user-auth-tab is-active" id="tab-user-login" data-user-auth-tab="login" role="tab" aria-selected="true">Masuk</button>
+            <button type="button" class="user-auth-tab" id="tab-user-register" data-user-auth-tab="register" role="tab" aria-selected="false">Daftar Akun</button>
+          </div>
+
+          <form class="admin-login-box" id="user-auth-form" novalidate>
+            <p class="hero-subtitle" id="user-auth-subtitle" style="margin:0;">
+              Masuk dengan akun publik untuk menyimpan &amp; membuka kunci 2FA kamu di semua perangkat.
+            </p>
+
+            <div class="form-field">
+              <label for="input-user-username">Username atau Email</label>
+              <input type="text" id="input-user-username" class="text-input" placeholder="contoh: budi99 atau budi@gmail.com" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+            </div>
+
+            <div class="form-field hidden" id="field-user-display">
+              <label for="input-user-display">Nama Tampilan (opsional)</label>
+              <input type="text" id="input-user-display" class="text-input" placeholder="contoh: Budi Santoso" maxlength="60" autocomplete="name">
+            </div>
+
+            <div class="form-field">
+              <label for="input-user-password">Password</label>
+              <div class="ms-pass-wrap">
+                <input type="password" id="input-user-password" class="text-input ms-pass-input" placeholder="Minimal 6 karakter" autocomplete="current-password" required>
+                <button type="button" class="ms-eye-btn" id="btn-user-toggle-pass" aria-label="Tampilkan password" aria-pressed="false" title="Tampilkan / sembunyikan password">
+                  <svg class="eye-icon is-sleepy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 10.5c2.4 3.6 5.6 5.4 9 5.4s6.6-1.8 9-5.4"></path>
+                    <line x1="6.2" y1="14" x2="4.6" y2="16.6"></line>
+                    <line x1="12" y1="16" x2="12" y2="19"></line>
+                    <line x1="17.8" y1="14" x2="19.4" y2="16.6"></line>
+                  </svg>
+                  <svg class="eye-icon is-awake" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"></path>
+                    <circle cx="12" cy="12" r="3.2" fill="currentColor"></circle>
+                    <circle cx="10.9" cy="10.9" r="1" fill="#ffffff" stroke="none"></circle>
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="form-field hidden" id="field-user-password-confirm">
+              <label for="input-user-password-confirm">Ulangi Password</label>
+              <input type="password" id="input-user-password-confirm" class="text-input" placeholder="Ketik ulang password" autocomplete="new-password">
+            </div>
+
+            <div class="user-auth-migrate-box hidden" id="user-auth-migrate-box">
+              <div class="user-auth-migrate-head">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>
+                <span id="user-auth-migrate-head-text">Ditemukan kunci 2FA tersimpan di perangkat ini</span>
+              </div>
+              <label class="user-auth-checkbox">
+                <input type="checkbox" id="check-user-auth-migrate" checked>
+                <span id="user-auth-migrate-checkbox-label">Langsung pindahkan semua kunci perangkat ini agar bisa diakses di semua perangkat setelah masuk</span>
+              </label>
+            </div>
+
+            <p class="builder-error hidden" id="user-auth-error" role="alert"></p>
+            <button type="submit" class="btn btn-primary" id="btn-user-auth-submit">Masuk &amp; Sinkronkan 2FA</button>
+            <p class="user-auth-security-note">
+              Seluruh setup key 2FA yang disinkronkan dienkripsi AES-256-GCM sebelum disimpan di database AMC Mail.
+            </p>
+          </form>
+        </div>
+
+        <!-- Logged-In Profile View -->
+        <div id="user-auth-profile-view" class="hidden">
+          <div class="user-profile-card">
+            <div class="user-profile-avatar" id="user-profile-avatar">A</div>
+            <div class="user-profile-meta">
+              <div class="user-profile-name" id="user-profile-name">Pengguna AMC</div>
+              <div class="user-profile-handle mono" id="user-profile-handle">@username</div>
+            </div>
+            <span class="badge badge-otp">Sinkronisasi Aktif</span>
+          </div>
+
+          <div class="user-profile-stats">
+            <div class="user-profile-stat">
+              <strong id="user-profile-cloud-count">0</strong>
+              <span>Semua Perangkat</span>
+            </div>
+            <div class="user-profile-stat">
+              <strong id="user-profile-local-count">0</strong>
+              <span>Hanya Perangkat Ini</span>
+            </div>
+          </div>
+
+          <div class="user-profile-actions">
+            <button type="button" class="btn btn-primary hidden" id="btn-profile-migrate-local">Pindahkan Kunci Perangkat ke Semua Perangkat</button>
+            <button type="button" class="btn btn-soft" id="btn-profile-open-2fa">Buka Generator 2FA</button>
+            <button type="button" class="btn btn-danger-outline" id="btn-user-logout">Keluar Akun</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Compact Admin Login Modal -->
   <div class="modal-backdrop hidden" id="admin-modal" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
     <div class="modal-panel is-compact">
@@ -1693,7 +1855,7 @@
 
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=20261203"></script>
+  <script type="module" src="/js/app.js?v=20261212d"></script>
   <script src="/js/amc-seasonal.js?v=20261212b" data-amc-site="amcmail" defer></script>
 </body>
 </html>
