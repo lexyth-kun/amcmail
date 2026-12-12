@@ -1288,3 +1288,261 @@ export async function updateOutboundSettings(db, patch = {}) {
   }
 }
 
+/* ==========================================================================
+   Public User Accounts & Cross-Device 2FA Vault (Cloudflare D1)
+   ========================================================================== */
+const PUBLIC_USERNAME_REGEX = /^[a-z0-9][a-z0-9._@+-]{2,63}$/;
+const ensuredPublicUserDbs = new WeakSet();
+
+export function normalizePublicUsername(raw) {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (!PUBLIC_USERNAME_REGEX.test(clean)) return '';
+  return clean;
+}
+
+export async function ensurePublicUsersTables(db) {
+  if (ensuredPublicUserDbs.has(db)) return;
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS public_users (
+         id TEXT PRIMARY KEY,
+         username TEXT NOT NULL UNIQUE,
+         display_name TEXT NOT NULL DEFAULT '',
+         email TEXT DEFAULT NULL,
+         password_hash TEXT NOT NULL,
+         created_at INTEGER NOT NULL,
+         updated_at INTEGER NOT NULL,
+         last_login_at INTEGER NOT NULL
+       )`
+    ),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_public_users_username ON public_users (username)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_public_users_email ON public_users (email)'),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS user_totp_keys (
+         id TEXT PRIMARY KEY,
+         user_id TEXT NOT NULL,
+         label TEXT NOT NULL DEFAULT '',
+         secret_enc TEXT NOT NULL,
+         secret_fingerprint TEXT NOT NULL,
+         digits INTEGER NOT NULL DEFAULT 6,
+         period INTEGER NOT NULL DEFAULT 30,
+         algorithm TEXT NOT NULL DEFAULT 'SHA-1',
+         created_at INTEGER NOT NULL,
+         updated_at INTEGER NOT NULL,
+         FOREIGN KEY (user_id) REFERENCES public_users(id) ON DELETE CASCADE
+       )`
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_user_totp_user ON user_totp_keys (user_id, created_at DESC)'),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_user_totp_user_fp ON user_totp_keys (user_id, secret_fingerprint)'),
+  ]);
+  ensuredPublicUserDbs.add(db);
+}
+
+function serializePublicUserRow(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name || row.username,
+    email: row.email || null,
+    createdAt: Number(row.created_at || 0),
+    updatedAt: Number(row.updated_at || 0),
+    lastLoginAt: Number(row.last_login_at || 0),
+  };
+}
+
+export async function getPublicUserByUsername(db, rawUsername) {
+  await ensurePublicUsersTables(db);
+  const username = normalizePublicUsername(rawUsername);
+  if (!username) return null;
+  const row = await db
+    .prepare(
+      `SELECT id, username, display_name, email, password_hash, created_at, updated_at, last_login_at
+       FROM public_users
+       WHERE username = ?`
+    )
+    .bind(username)
+    .first();
+  if (!row) return null;
+  return {
+    ...serializePublicUserRow(row),
+    passwordHash: row.password_hash,
+  };
+}
+
+export async function getPublicUserById(db, userId) {
+  await ensurePublicUsersTables(db);
+  const cleanId = String(userId || '').trim();
+  if (!cleanId) return null;
+  const row = await db
+    .prepare(
+      `SELECT id, username, display_name, email, created_at, updated_at, last_login_at
+       FROM public_users
+       WHERE id = ?`
+    )
+    .bind(cleanId)
+    .first();
+  return serializePublicUserRow(row);
+}
+
+export async function createPublicUser(db, { username, displayName = '', passwordHash }) {
+  await ensurePublicUsersTables(db);
+  const normalized = normalizePublicUsername(username);
+  if (!normalized) {
+    throw new Error('Username/email tidak valid.');
+  }
+  const existing = await db.prepare('SELECT id FROM public_users WHERE username = ?').bind(normalized).first();
+  if (existing) {
+    return { created: false, reason: 'USERNAME_TAKEN' };
+  }
+
+  const now = Date.now();
+  const id = `u_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+  const cleanDisplay = String(displayName || '').trim().slice(0, 60) || normalized.split('@')[0];
+  const emailVal = normalized.includes('@') ? normalized : null;
+
+  await db
+    .prepare(
+      `INSERT INTO public_users (id, username, display_name, email, password_hash, created_at, updated_at, last_login_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(id, normalized, cleanDisplay, emailVal, passwordHash, now, now, now)
+    .run();
+
+  return {
+    created: true,
+    user: {
+      id,
+      username: normalized,
+      displayName: cleanDisplay,
+      email: emailVal,
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+    },
+  };
+}
+
+export async function touchPublicUserLogin(db, userId) {
+  await ensurePublicUsersTables(db);
+  const now = Date.now();
+  await db
+    .prepare('UPDATE public_users SET last_login_at = ?, updated_at = ? WHERE id = ?')
+    .bind(now, now, String(userId))
+    .run();
+}
+
+export async function countUserTotpKeys(db, userId) {
+  await ensurePublicUsersTables(db);
+  const row = await db
+    .prepare('SELECT COUNT(*) AS total FROM user_totp_keys WHERE user_id = ?')
+    .bind(String(userId))
+    .first();
+  return Number(row?.total || 0);
+}
+
+export async function listUserTotpKeyRows(db, userId) {
+  await ensurePublicUsersTables(db);
+  const { results } = await db
+    .prepare(
+      `SELECT id, user_id, label, secret_enc, digits, period, algorithm, created_at, updated_at
+       FROM user_totp_keys
+       WHERE user_id = ?
+       ORDER BY created_at DESC, updated_at DESC`
+    )
+    .bind(String(userId))
+    .all();
+  return results || [];
+}
+
+export async function upsertUserTotpKey(
+  db,
+  {
+    userId,
+    label = '',
+    secretEnc,
+    secretFingerprint,
+    digits = 6,
+    period = 30,
+    algorithm = 'SHA-1',
+    createdAt = null,
+  }
+) {
+  await ensurePublicUsersTables(db);
+  const now = Date.now();
+  const cleanLabel = String(label || 'Akun 2FA').trim().slice(0, 120) || 'Akun 2FA';
+  const cleanDigits = Number(digits) === 8 ? 8 : 6;
+  const cleanPeriod = Math.max(10, Math.min(120, Number(period) || 30));
+  const cleanAlgo = ['SHA-1', 'SHA-256', 'SHA-512'].includes(algorithm) ? algorithm : 'SHA-1';
+
+  const existing = await db
+    .prepare('SELECT id, created_at FROM user_totp_keys WHERE user_id = ? AND secret_fingerprint = ?')
+    .bind(String(userId), secretFingerprint)
+    .first();
+
+  if (existing) {
+    await db
+      .prepare(
+        `UPDATE user_totp_keys
+         SET label = ?, secret_enc = ?, digits = ?, period = ?, algorithm = ?, updated_at = ?
+         WHERE id = ? AND user_id = ?`
+      )
+      .bind(cleanLabel, secretEnc, cleanDigits, cleanPeriod, cleanAlgo, now, existing.id, String(userId))
+      .run();
+    return {
+      id: existing.id,
+      created: false,
+      label: cleanLabel,
+      digits: cleanDigits,
+      period: cleanPeriod,
+      algorithm: cleanAlgo,
+      createdAt: Number(existing.created_at || now),
+      updatedAt: now,
+    };
+  }
+
+  const id = `k_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
+  const tsCreated = Number(createdAt) > 0 ? Number(createdAt) : now;
+  await db
+    .prepare(
+      `INSERT INTO user_totp_keys (
+         id, user_id, label, secret_enc, secret_fingerprint, digits, period, algorithm, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(id, String(userId), cleanLabel, secretEnc, secretFingerprint, cleanDigits, cleanPeriod, cleanAlgo, tsCreated, now)
+    .run();
+
+  return {
+    id,
+    created: true,
+    label: cleanLabel,
+    digits: cleanDigits,
+    period: cleanPeriod,
+    algorithm: cleanAlgo,
+    createdAt: tsCreated,
+    updatedAt: now,
+  };
+}
+
+export async function updateUserTotpKeyLabel(db, userId, keyId, label) {
+  await ensurePublicUsersTables(db);
+  const cleanLabel = String(label || '').trim().slice(0, 120);
+  if (!cleanLabel) return null;
+  const now = Date.now();
+  const res = await db
+    .prepare('UPDATE user_totp_keys SET label = ?, updated_at = ? WHERE id = ? AND user_id = ?')
+    .bind(cleanLabel, now, String(keyId), String(userId))
+    .run();
+  return Number(res.meta?.changes || 0) > 0;
+}
+
+export async function deleteUserTotpKey(db, userId, keyId) {
+  await ensurePublicUsersTables(db);
+  const res = await db
+    .prepare('DELETE FROM user_totp_keys WHERE id = ? AND user_id = ?')
+    .bind(String(keyId), String(userId))
+    .run();
+  return Number(res.meta?.changes || 0) > 0;
+}
+
+

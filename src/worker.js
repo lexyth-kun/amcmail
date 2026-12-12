@@ -2,19 +2,24 @@ import { parseIncomingEmail } from './email-parser.js';
 import {
   addDomains,
   clearInbox,
+  countUserTotpKeys,
   createMailboxes,
+  createPublicUser,
   createTotpShare,
   deleteDomain,
   deleteEmail,
   deleteMailbox,
   deleteSentEmail,
   deleteTotpShare,
+  deleteUserTotpKey,
   getAdminStats,
   getAttachmentWithOwner,
   getDomainByName,
   getEmailDetail,
   getMailbox,
   getOutboundSettings,
+  getPublicUserById,
+  getPublicUserByUsername,
   getSentEmailDetail,
   getSettings,
   getTotpShare,
@@ -24,21 +29,34 @@ import {
   listInbox,
   listPublicDomains,
   listSentEmails,
+  listUserTotpKeyRows,
   normalizeEmailAddress,
+  normalizePublicUsername,
   purgeExpiredEmails,
   saveIncomingEmail,
   saveSentEmail,
   serializeOutboundPublicConfig,
+  touchPublicUserLogin,
   updateDomain,
   updateMailbox,
   updateOutboundSettings,
   updateSettings,
+  updateUserTotpKeyLabel,
+  upsertUserTotpKey,
 } from './db.js';
 import {
+  buildUserCookieHeader,
+  computeSecretFingerprint,
   createAdminToken,
+  createUserToken,
+  decryptVaultSecret,
+  encryptVaultSecret,
   getAdminConfig,
+  getUserSessionFromRequest,
+  hashPassword,
   isAdminRequest,
   verifyAdminPin,
+  verifyPassword,
 } from './auth.js';
 import { buildSimulatedEmail } from './simulator.js';
 import { generateTotpCode, parseTotpInput } from './totp.js';
@@ -125,6 +143,42 @@ async function verifyPublicMailboxAccess(db, address) {
   return { ok: true, mailbox };
 }
 
+async function requirePublicUser(request, env) {
+  const sess = await getUserSessionFromRequest(request, env);
+  if (!sess) {
+    return { ok: false, response: errorJson('Silakan masuk ke akun publik terlebih dahulu.', 401, 'USER_UNAUTHORIZED') };
+  }
+  const user = await getPublicUserById(env.DB, sess.userId);
+  if (!user) {
+    return { ok: false, response: errorJson('Sesi akun tidak ditemukan. Silakan masuk ulang.', 401, 'USER_NOT_FOUND') };
+  }
+  return { ok: true, user };
+}
+
+async function listDecryptedUserTotpKeys(db, userId, env) {
+  const rows = await listUserTotpKeyRows(db, userId);
+  const out = [];
+  for (const row of rows) {
+    try {
+      const secret = await decryptVaultSecret(row.secret_enc, env);
+      out.push({
+        id: row.id,
+        label: row.label || 'Akun 2FA',
+        secret,
+        digits: Number(row.digits || 6),
+        period: Number(row.period || 30),
+        algorithm: row.algorithm || 'SHA-1',
+        createdAt: Number(row.created_at || 0),
+        updatedAt: Number(row.updated_at || 0),
+        scope: 'cloud',
+      });
+    } catch {
+      // Skip corrupted row without breaking the rest of the user's vault.
+    }
+  }
+  return out;
+}
+
 async function handleApi(request, env, url) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
@@ -135,7 +189,7 @@ async function handleApi(request, env, url) {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-User-Token',
       },
     });
   }
@@ -407,6 +461,227 @@ async function handleApi(request, env, url) {
         return errorJson('Tautan kode 2FA tidak ditemukan.', 404, 'SHARE_NOT_FOUND');
       }
       return json({ ok: true, revoked: true });
+    }
+  }
+
+  /* ========================================================================
+     PUBLIC USER AUTH & CROSS-DEVICE 2FA VAULT API (/api/user/*)
+     ======================================================================== */
+  if (pathname === '/api/user/register' && method === 'POST') {
+    const body = await readJsonBody(request);
+    if (!body) return errorJson('Body JSON tidak valid.', 400);
+
+    const username = normalizePublicUsername(body.username || body.email || '');
+    if (!username) {
+      return errorJson(
+        'Username atau email minimal 3 karakter dan hanya boleh huruf, angka, titik, garis bawah, tanda hubung, atau @.',
+        400,
+        'INVALID_USERNAME'
+      );
+    }
+
+    const password = String(body.password || '');
+    if (password.length < 6) {
+      return errorJson('Password minimal 6 karakter.', 400, 'WEAK_PASSWORD');
+    }
+    if (password.length > 128) {
+      return errorJson('Password terlalu panjang (maksimal 128 karakter).', 400, 'INVALID_PASSWORD');
+    }
+
+    const displayName = String(body.displayName || '').trim().slice(0, 60);
+    const passwordHash = await hashPassword(password);
+    const created = await createPublicUser(env.DB, { username, displayName, passwordHash });
+    if (!created.created) {
+      return errorJson(
+        'Username atau email sudah terdaftar. Silakan masuk menggunakan akun tersebut.',
+        409,
+        'USERNAME_TAKEN'
+      );
+    }
+
+    const session = await createUserToken(created.user, env);
+    return json(
+      {
+        ok: true,
+        token: session.token,
+        expiresAt: session.expiresAt,
+        user: created.user,
+        keysCount: 0,
+      },
+      201,
+      { 'Set-Cookie': buildUserCookieHeader(session.token, request) }
+    );
+  }
+
+  if (pathname === '/api/user/login' && method === 'POST') {
+    const body = await readJsonBody(request);
+    if (!body) return errorJson('Body JSON tidak valid.', 400);
+
+    const username = normalizePublicUsername(body.username || body.email || '');
+    const password = String(body.password || '');
+    if (!username || !password) {
+      return errorJson('Masukkan username/email dan password.', 400, 'MISSING_CREDENTIALS');
+    }
+
+    const userRow = await getPublicUserByUsername(env.DB, username);
+    if (!userRow) {
+      return errorJson('Username/email atau password tidak cocok.', 401, 'INVALID_CREDENTIALS');
+    }
+
+    const valid = await verifyPassword(password, userRow.passwordHash);
+    if (!valid) {
+      return errorJson('Username/email atau password tidak cocok.', 401, 'INVALID_CREDENTIALS');
+    }
+
+    await touchPublicUserLogin(env.DB, userRow.id);
+    const session = await createUserToken(userRow, env);
+    const keysCount = await countUserTotpKeys(env.DB, userRow.id);
+    const { passwordHash: _ignored, ...safeUser } = userRow;
+
+    return json(
+      {
+        ok: true,
+        token: session.token,
+        expiresAt: session.expiresAt,
+        user: safeUser,
+        keysCount,
+      },
+      200,
+      { 'Set-Cookie': buildUserCookieHeader(session.token, request) }
+    );
+  }
+
+  if (pathname === '/api/user/logout' && method === 'POST') {
+    return json(
+      { ok: true },
+      200,
+      { 'Set-Cookie': buildUserCookieHeader('', request, 0) }
+    );
+  }
+
+  if (pathname === '/api/user/session' && method === 'GET') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const keysCount = await countUserTotpKeys(env.DB, auth.user.id);
+    return json({ ok: true, user: auth.user, keysCount });
+  }
+
+  if (pathname === '/api/user/2fa' && method === 'GET') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const keys = await listDecryptedUserTotpKeys(env.DB, auth.user.id, env);
+    return json({ ok: true, keys });
+  }
+
+  if (pathname === '/api/user/2fa' && method === 'POST') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+
+    const body = await readJsonBody(request);
+    if (!body) return errorJson('Body JSON tidak valid.', 400);
+
+    const parsed = parseTotpInput(body.secret || '', body.label || '');
+    if (!parsed.valid) {
+      return errorJson(parsed.error, 400, 'INVALID_TOTP_SECRET');
+    }
+
+    const [secretEnc, secretFingerprint] = await Promise.all([
+      encryptVaultSecret(parsed.secret, env),
+      computeSecretFingerprint(auth.user.id, parsed.secret),
+    ]);
+
+    const saved = await upsertUserTotpKey(env.DB, {
+      userId: auth.user.id,
+      label: parsed.label || body.label || 'Akun 2FA',
+      secretEnc,
+      secretFingerprint,
+      digits: parsed.digits,
+      period: parsed.period,
+      algorithm: parsed.algorithm,
+      createdAt: body.createdAt || null,
+    });
+
+    const keys = await listDecryptedUserTotpKeys(env.DB, auth.user.id, env);
+    return json(
+      {
+        ok: true,
+        key: { ...saved, secret: parsed.secret, scope: 'cloud' },
+        keys,
+      },
+      saved.created ? 201 : 200
+    );
+  }
+
+  if (pathname === '/api/user/2fa/import' && method === 'POST') {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+
+    const body = await readJsonBody(request);
+    if (!body || !Array.isArray(body.items)) {
+      return errorJson('Daftar kunci 2FA tidak valid.', 400, 'INVALID_ITEMS');
+    }
+
+    const items = body.items.slice(0, 100);
+    let importedCount = 0;
+    let updatedCount = 0;
+    let skippedCount = 0;
+
+    for (const item of items) {
+      const parsed = parseTotpInput(item?.secret || '', item?.label || '');
+      if (!parsed.valid) {
+        skippedCount += 1;
+        continue;
+      }
+      const [secretEnc, secretFingerprint] = await Promise.all([
+        encryptVaultSecret(parsed.secret, env),
+        computeSecretFingerprint(auth.user.id, parsed.secret),
+      ]);
+      const res = await upsertUserTotpKey(env.DB, {
+        userId: auth.user.id,
+        label: parsed.label || item?.label || 'Akun 2FA',
+        secretEnc,
+        secretFingerprint,
+        digits: Number(item?.digits) === 8 ? 8 : parsed.digits,
+        period: Number(item?.period) >= 10 && Number(item?.period) <= 120 ? Number(item.period) : parsed.period,
+        algorithm: ['SHA-1', 'SHA-256', 'SHA-512'].includes(item?.algorithm) ? item.algorithm : parsed.algorithm,
+        createdAt: item?.createdAt || null,
+      });
+      if (res.created) importedCount += 1;
+      else updatedCount += 1;
+    }
+
+    const keys = await listDecryptedUserTotpKeys(env.DB, auth.user.id, env);
+    return json({
+      ok: true,
+      importedCount,
+      updatedCount,
+      skippedCount,
+      keys,
+    });
+  }
+
+  const userTotpMatch = pathname.match(/^\/api\/user\/2fa\/([a-z0-9_-]{6,64})$/i);
+  if (userTotpMatch) {
+    const auth = await requirePublicUser(request, env);
+    if (!auth.ok) return auth.response;
+    const keyId = userTotpMatch[1];
+
+    if (method === 'PATCH') {
+      const body = await readJsonBody(request);
+      if (!body || !String(body.label || '').trim()) {
+        return errorJson('Label kunci 2FA tidak boleh kosong.', 400, 'INVALID_LABEL');
+      }
+      const updated = await updateUserTotpKeyLabel(env.DB, auth.user.id, keyId, body.label);
+      if (!updated) return errorJson('Kunci 2FA tidak ditemukan.', 404, 'NOT_FOUND');
+      const keys = await listDecryptedUserTotpKeys(env.DB, auth.user.id, env);
+      return json({ ok: true, keys });
+    }
+
+    if (method === 'DELETE') {
+      const deleted = await deleteUserTotpKey(env.DB, auth.user.id, keyId);
+      if (!deleted) return errorJson('Kunci 2FA tidak ditemukan.', 404, 'NOT_FOUND');
+      const keys = await listDecryptedUserTotpKeys(env.DB, auth.user.id, env);
+      return json({ ok: true, deleted: true, keys });
     }
   }
 

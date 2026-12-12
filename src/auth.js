@@ -117,3 +117,201 @@ export async function isAdminRequest(request, env) {
   const token = extractBearerToken(request);
   return verifyAdminToken(token, env);
 }
+
+/* ==========================================================================
+   Public User Accounts (Cross-Device 2FA Sync) + AES-256-GCM Vault Helpers
+   ========================================================================== */
+const USER_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const PBKDF2_ITERATIONS = 100000;
+
+export async function hashPassword(password) {
+  const salt = new Uint8Array(16);
+  crypto.getRandomValues(salt);
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    textEncoder.encode(String(password || '')),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${toBase64Url(salt)}$${toBase64Url(new Uint8Array(derived))}`;
+}
+
+export async function verifyPassword(password, storedHash) {
+  if (!storedHash || typeof storedHash !== 'string') return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 10000 || iterations > 100000) return false;
+  try {
+    const salt = fromBase64Url(parts[2]);
+    const expectedB64 = parts[3];
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      textEncoder.encode(String(password || '')),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const derived = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt,
+        iterations,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      256
+    );
+    const actualB64 = toBase64Url(new Uint8Array(derived));
+    return constantTimeEqual(actualB64, expectedB64);
+  } catch {
+    return false;
+  }
+}
+
+export async function createUserToken(user, env) {
+  const { secret } = getAdminConfig(env);
+  const now = Date.now();
+  const expiresAt = now + USER_TOKEN_TTL_MS;
+  const payload = {
+    role: 'user',
+    uid: String(user.id),
+    username: String(user.username),
+    iat: now,
+    exp: expiresAt,
+    nonce: crypto.randomUUID(),
+  };
+  const payloadB64 = toBase64Url(textEncoder.encode(JSON.stringify(payload)));
+  const key = await getHmacKey(`amc-public-user:${secret}`);
+  const sig = await crypto.subtle.sign('HMAC', key, textEncoder.encode(payloadB64));
+  const sigB64 = toBase64Url(new Uint8Array(sig));
+  return {
+    token: `${payloadB64}.${sigB64}`,
+    expiresAt,
+  };
+}
+
+export async function verifyUserToken(token, env) {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return null;
+
+  try {
+    const { secret } = getAdminConfig(env);
+    const key = await getHmacKey(`amc-public-user:${secret}`);
+    const sigBytes = fromBase64Url(sigB64);
+    const validSig = await crypto.subtle.verify('HMAC', key, sigBytes, textEncoder.encode(payloadB64));
+    if (!validSig) return null;
+
+    const payload = JSON.parse(textDecoder.decode(fromBase64Url(payloadB64)));
+    if (payload.role !== 'user' || !payload.uid || !payload.username) return null;
+    if (typeof payload.exp !== 'number' || Date.now() > payload.exp) return null;
+    return {
+      userId: String(payload.uid),
+      username: String(payload.username),
+      exp: payload.exp,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function extractUserToken(request) {
+  const customHeader = (request.headers.get('X-User-Token') || '').trim();
+  if (customHeader) return customHeader;
+
+  const cookieHeader = request.headers.get('Cookie') || '';
+  const match = cookieHeader.match(/(?:^|;\s*)amc_user_token=([^;]+)/);
+  if (match) {
+    try {
+      return decodeURIComponent(match[1]);
+    } catch {
+      return match[1];
+    }
+  }
+
+  const authHeader = request.headers.get('Authorization') || '';
+  if (authHeader.startsWith('Bearer ')) {
+    return authHeader.slice(7).trim();
+  }
+  return '';
+}
+
+export async function getUserSessionFromRequest(request, env) {
+  const token = extractUserToken(request);
+  return verifyUserToken(token, env);
+}
+
+export function buildUserCookieHeader(token, request, maxAgeSeconds = 30 * 24 * 60 * 60) {
+  const isHttps = (() => {
+    try {
+      return new URL(request.url).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  })();
+  const parts = [
+    `amc_user_token=${encodeURIComponent(token || '')}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`,
+  ];
+  if (isHttps) parts.push('Secure');
+  return parts.join('; ');
+}
+
+async function getVaultAesKey(env) {
+  const { secret } = getAdminConfig(env);
+  const keyBytes = await crypto.subtle.digest(
+    'SHA-256',
+    textEncoder.encode(`amc-2fa-vault-v1:${secret}`)
+  );
+  return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+export async function encryptVaultSecret(plaintext, env) {
+  const iv = new Uint8Array(12);
+  crypto.getRandomValues(iv);
+  const aesKey = await getVaultAesKey(env);
+  const cipher = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    aesKey,
+    textEncoder.encode(String(plaintext || ''))
+  );
+  return `enc1:${toBase64Url(iv)}:${toBase64Url(new Uint8Array(cipher))}`;
+}
+
+export async function decryptVaultSecret(stored, env) {
+  const raw = String(stored || '');
+  if (!raw.startsWith('enc1:')) return raw;
+  const parts = raw.split(':');
+  if (parts.length !== 3) throw new Error('Format enkripsi kunci 2FA tidak valid.');
+  const iv = fromBase64Url(parts[1]);
+  const cipherBytes = fromBase64Url(parts[2]);
+  const aesKey = await getVaultAesKey(env);
+  const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, cipherBytes);
+  return textDecoder.decode(plainBuf);
+}
+
+export async function computeSecretFingerprint(userId, cleanSecret) {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    textEncoder.encode(`${String(userId)}:${String(cleanSecret || '').toUpperCase()}`)
+  );
+  return toBase64Url(new Uint8Array(digest));
+}
+
