@@ -1560,10 +1560,10 @@ export async function ensureSubscriptionSchema(db) {
   }
 
   const defaultSettings = [
-    ['sub_qris_premium', '/assets/qris-amc.png'],
-    ['sub_qris_ultra', '/assets/qris-amc.png'],
-    ['sub_qris_premium_is_exact', 'false'],
-    ['sub_qris_ultra_is_exact', 'false'],
+    ['sub_qris_premium', '/assets/qris-premium-49k.png'],
+    ['sub_qris_ultra', '/assets/qris-ultra-499k.png'],
+    ['sub_qris_premium_is_exact', 'true'],
+    ['sub_qris_ultra_is_exact', 'true'],
     ['sub_wa_cs', '6285117120101'],
   ];
   for (const [k, v] of defaultSettings) {
@@ -1571,6 +1571,27 @@ export async function ensureSubscriptionSchema(db) {
       db.prepare('INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)').bind(k, v, now)
     );
   }
+  // Auto-upgrade legacy fallback placeholder to the official cropped 49k/499k dynamic QRIS assets
+  stmts.push(
+    db
+      .prepare("UPDATE settings SET value = '/assets/qris-premium-49k.png', updated_at = ? WHERE key = 'sub_qris_premium' AND (value = '/assets/qris-amc.png' OR value = '')")
+      .bind(now)
+  );
+  stmts.push(
+    db
+      .prepare("UPDATE settings SET value = 'true', updated_at = ? WHERE key = 'sub_qris_premium_is_exact' AND EXISTS (SELECT 1 FROM settings WHERE key = 'sub_qris_premium' AND value = '/assets/qris-premium-49k.png')")
+      .bind(now)
+  );
+  stmts.push(
+    db
+      .prepare("UPDATE settings SET value = '/assets/qris-ultra-499k.png', updated_at = ? WHERE key = 'sub_qris_ultra' AND (value = '/assets/qris-amc.png' OR value = '')")
+      .bind(now)
+  );
+  stmts.push(
+    db
+      .prepare("UPDATE settings SET value = 'true', updated_at = ? WHERE key = 'sub_qris_ultra_is_exact' AND EXISTS (SELECT 1 FROM settings WHERE key = 'sub_qris_ultra' AND value = '/assets/qris-ultra-499k.png')")
+      .bind(now)
+  );
 
   await db.batch(stmts);
   ensuredSubscriptionDbs.add(db);
@@ -2030,15 +2051,15 @@ export async function getSubscriptionQrisConfig(db) {
   const map = {};
   for (const r of results || []) map[r.key] = r.value;
 
-  const premiumQrisUrl = String(map.sub_qris_premium || '').trim() || '/assets/qris-amc.png';
-  const ultraQrisUrl = String(map.sub_qris_ultra || '').trim() || '/assets/qris-amc.png';
+  const premiumQrisUrl = String(map.sub_qris_premium || '').trim() || '/assets/qris-premium-49k.png';
+  const ultraQrisUrl = String(map.sub_qris_ultra || '').trim() || '/assets/qris-ultra-499k.png';
   const waCs = String(map.sub_wa_cs || '6285117120101').replace(/[^\d]/g, '') || '6285117120101';
 
   return {
     premiumQrisUrl,
-    premiumQrisIsExact: map.sub_qris_premium_is_exact === 'true',
+    premiumQrisIsExact: map.sub_qris_premium_is_exact !== 'false',
     ultraQrisUrl,
-    ultraQrisIsExact: map.sub_qris_ultra_is_exact === 'true',
+    ultraQrisIsExact: map.sub_qris_ultra_is_exact !== 'false',
     waCs,
   };
 }
@@ -2055,7 +2076,7 @@ export async function updateSubscriptionQrisConfig(db, patch = {}) {
       .bind(k, String(v), now);
 
   if (patch.premiumQrisUrl !== undefined) {
-    const clean = String(patch.premiumQrisUrl || '').trim() || '/assets/qris-amc.png';
+    const clean = String(patch.premiumQrisUrl || '').trim() || '/assets/qris-premium-49k.png';
     if (clean.length > 900000) throw new Error('Ukuran gambar QRIS Premium terlalu besar (maks ~650KB).');
     stmts.push(upsert('sub_qris_premium', clean));
   }
@@ -2063,7 +2084,7 @@ export async function updateSubscriptionQrisConfig(db, patch = {}) {
     stmts.push(upsert('sub_qris_premium_is_exact', patch.premiumQrisIsExact ? 'true' : 'false'));
   }
   if (patch.ultraQrisUrl !== undefined) {
-    const clean = String(patch.ultraQrisUrl || '').trim() || '/assets/qris-amc.png';
+    const clean = String(patch.ultraQrisUrl || '').trim() || '/assets/qris-ultra-499k.png';
     if (clean.length > 900000) throw new Error('Ukuran gambar QRIS Ultra terlalu besar (maks ~650KB).');
     stmts.push(upsert('sub_qris_ultra', clean));
   }

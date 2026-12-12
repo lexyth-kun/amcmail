@@ -28,7 +28,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/css/style.css?v=20261212f">
+  <link rel="stylesheet" href="/css/style.css?v=20261212h">
   <link rel="stylesheet" href="/css/amc-seasonal.css?v=20261212b">
 </head>
 <body>
@@ -920,20 +920,20 @@
             <div class="admin-qris-slot">
               <div class="admin-qris-slot-head">
                 <strong>QRIS Premium (Rp 49.000 / bln)</strong>
-                <span class="badge badge-brand" id="admin-qris-premium-badge">QRIS Default AMC</span>
+                <span class="badge badge-otp" id="admin-qris-premium-badge">Nominal Otomatis 49k</span>
               </div>
               <div class="admin-qris-preview-box">
-                <img id="admin-qris-premium-preview" src="/assets/qris-amc.png" alt="Preview QRIS Premium 49k">
+                <img id="admin-qris-premium-preview" src="/assets/qris-premium-49k.png" alt="Preview QRIS Premium 49k">
               </div>
               <div class="admin-qris-controls">
                 <label class="btn btn-soft btn-sm admin-qris-upload-btn">
                   <input type="file" id="input-admin-qris-premium" accept="image/*" hidden>
-                  <span>Upload QRIS 49k</span>
+                  <span>Ganti QRIS 49k</span>
                 </label>
-                <button type="button" class="btn btn-sm" id="btn-reset-qris-premium">Reset Default</button>
+                <button type="button" class="btn btn-sm" id="btn-reset-qris-premium">Reset Bawaan 49k</button>
               </div>
               <label class="user-auth-checkbox">
-                <input type="checkbox" id="check-qris-premium-exact">
+                <input type="checkbox" id="check-qris-premium-exact" checked>
                 <span>QRIS sudah memiliki nominal otomatis Rp 49.000 (pembeli cukup scan tanpa ketik nominal)</span>
               </label>
             </div>
@@ -941,20 +941,20 @@
             <div class="admin-qris-slot">
               <div class="admin-qris-slot-head">
                 <strong>QRIS Ultra Custom Domain (Rp 499.000 / thn)</strong>
-                <span class="badge badge-brand" id="admin-qris-ultra-badge">QRIS Default AMC</span>
+                <span class="badge badge-otp" id="admin-qris-ultra-badge">Nominal Otomatis 499k</span>
               </div>
               <div class="admin-qris-preview-box">
-                <img id="admin-qris-ultra-preview" src="/assets/qris-amc.png" alt="Preview QRIS Ultra 499k">
+                <img id="admin-qris-ultra-preview" src="/assets/qris-ultra-499k.png" alt="Preview QRIS Ultra 499k">
               </div>
               <div class="admin-qris-controls">
                 <label class="btn btn-soft btn-sm admin-qris-upload-btn">
                   <input type="file" id="input-admin-qris-ultra" accept="image/*" hidden>
-                  <span>Upload QRIS 499k</span>
+                  <span>Ganti QRIS 499k</span>
                 </label>
-                <button type="button" class="btn btn-sm" id="btn-reset-qris-ultra">Reset Default</button>
+                <button type="button" class="btn btn-sm" id="btn-reset-qris-ultra">Reset Bawaan 499k</button>
               </div>
               <label class="user-auth-checkbox">
-                <input type="checkbox" id="check-qris-ultra-exact">
+                <input type="checkbox" id="check-qris-ultra-exact" checked>
                 <span>QRIS sudah memiliki nominal otomatis Rp 499.000 (pembeli cukup scan tanpa ketik nominal)</span>
               </label>
             </div>
@@ -1545,6 +1545,15 @@
                 <button type="button" class="twofa-filter-pill" data-twofa-filter="local" role="tab" aria-selected="false">Perangkat Ini</button>
               </div>
 
+              <!-- Compact Search Bar (auto-shown when user has 3+ saved 2FA keys) -->
+              <div class="twofa-search-wrap hidden" id="twofa-search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="search" id="input-2fa-search" class="twofa-search-input" placeholder="Cari label akun 2FA..." autocomplete="off">
+              </div>
+
               <div class="twofa-saved-list" id="twofa-saved-list" aria-live="polite"></div>
 
               <div class="twofa-shares-wrap" id="twofa-shares-wrap">
@@ -1556,7 +1565,7 @@
         </div>
       </div>
 
-      <!-- PUBLIC TOOL 3: HALAMAN PAKET LANGGANAN & ORDER PROFESIONAL (/langganan, /order) -->
+      <!-- PUBLIC TOOL 3: HALAMAN PILIHAN PAKET LANGGANAN (/langganan, /pricing) -->
       <div id="tool-panel-pricing" class="public-tool-panel hidden">
         <div class="pricing-page">
           <!-- Hero & Active Account Summary -->
@@ -1624,9 +1633,10 @@
                 <li>Otomatis mendapatkan akses domain baru yang ditambahkan AMC</li>
                 <li>Sinkronisasi 2FA lintas perangkat &amp; prioritas CS WhatsApp</li>
               </ul>
-              <button type="button" class="btn btn-primary pricing-card-cta" data-select-order-plan="premium" id="btn-choose-plan-premium">
-                Order Premium — Rp 49.000
-              </button>
+              <a href="/checkout?plan=premium" class="btn btn-primary pricing-card-cta" id="btn-choose-plan-premium">
+                <span>Order Premium — Rp 49.000</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+              </a>
             </article>
 
             <!-- Tier 3: Ultra Custom Domain 499k -->
@@ -1646,168 +1656,51 @@
                 <li>Dibantu pendaftaran/setup Cloudflare Email Routing oleh tim AMC</li>
                 <li>Domain custom <strong>100% eksklusif</strong> hanya untuk akun Anda</li>
               </ul>
-              <button type="button" class="btn btn-primary pricing-card-cta" data-select-order-plan="ultra" id="btn-choose-plan-ultra">
-                Order Ultra — Rp 499.000
-              </button>
+              <a href="/checkout?plan=ultra" class="btn btn-primary pricing-card-cta" id="btn-choose-plan-ultra">
+                <span>Order Ultra — Rp 499.000</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+              </a>
             </article>
           </section>
 
-          <!-- Professional Order Checkout & QRIS Payment Section -->
-          <section class="pricing-checkout-grid" id="pricing-checkout-section" aria-labelledby="checkout-heading">
-            <!-- Left: Order Configuration Form -->
-            <form class="admin-card checkout-form-card" id="subscription-order-form" novalidate>
-              <div class="admin-card-head">
-                <div class="card-head-with-step">
-                  <span class="step-badge" aria-hidden="true">1</span>
-                  <div>
-                    <h2 id="checkout-heading">Formulir Pemesanan Layanan</h2>
-                    <p class="card-sub">Pilih paket, lengkapi detail custom domain (untuk Ultra), lalu buat invoice pembayaran QRIS.</p>
-                  </div>
-                </div>
+          <!-- Professional Activation Flow & Guarantees Strip -->
+          <section class="pricing-trust-strip" aria-label="Keunggulan & Alur Aktivasi">
+            <div class="pricing-trust-item">
+              <span class="pricing-trust-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3z"></path><path d="M20 14v3h-1"></path><path d="M14 20h3"></path><path d="M20 20h1"></path></svg>
+              </span>
+              <div>
+                <strong>QRIS Nominal Otomatis</strong>
+                <p>Cukup scan di DANA, GoPay, OVO, ShopeePay, atau m-banking — nominal Rp 49.000 / Rp 499.000 langsung terisi otomatis.</p>
               </div>
-
-              <div class="checkout-plan-selector" role="radiogroup" aria-label="Pilih paket layanan">
-                <button type="button" class="checkout-plan-opt is-active" data-order-plan="premium" id="opt-order-premium" role="radio" aria-checked="true">
-                  <div class="checkout-plan-opt-top">
-                    <strong>AMC Mail Premium</strong>
-                    <span class="plan-pill is-premium">Populer</span>
-                  </div>
-                  <div class="checkout-plan-opt-price">Rp 49.000 <span>/ 30 hari</span></div>
-                  <div class="checkout-plan-opt-sub">Unlimited email · Semua domain website</div>
-                </button>
-
-                <button type="button" class="checkout-plan-opt" data-order-plan="ultra" id="opt-order-ultra" role="radio" aria-checked="false">
-                  <div class="checkout-plan-opt-top">
-                    <strong>AMC Mail Ultra</strong>
-                    <span class="plan-pill is-ultra">Custom Domain</span>
-                  </div>
-                  <div class="checkout-plan-opt-price">Rp 499.000 <span>/ 1 tahun</span></div>
-                  <div class="checkout-plan-opt-sub">Unlimited + 1 Custom Domain (.com / .co.id / bebas)</div>
-                </button>
+            </div>
+            <div class="pricing-trust-item">
+              <span class="pricing-trust-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+              </span>
+              <div>
+                <strong>Checkout Terpisah &amp; Rapi</strong>
+                <p>Setiap paket diarahkan ke halaman Checkout khusus lengkap dengan nomor invoice resmi &amp; pemantauan status aktif.</p>
               </div>
-
-              <!-- Ultra Custom Domain Fields -->
-              <div class="checkout-custom-domain-box hidden" id="checkout-custom-domain-box">
-                <div class="form-field">
-                  <label for="input-order-custom-domain">Nama Custom Domain yang Diinginkan</label>
-                  <input
-                    type="text"
-                    id="input-order-custom-domain"
-                    class="text-input mono"
-                    placeholder="contoh: bisnisku.com atau toko.co.id"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                  >
-                  <p class="field-hint">Mendukung ekstensi <code>.com</code>, <code>.co.id</code>, <code>.id</code>, <code>.net</code>, <code>.org</code>, <code>.my.id</code>, <code>.biz.id</code>, dan lainnya.</p>
-                </div>
-
-                <div class="form-field">
-                  <label>Status Kepemilikan Domain</label>
-                  <div class="checkout-domain-mode-row">
-                    <label class="checkout-radio-card">
-                      <input type="radio" name="order-domain-mode" value="buy_and_setup" checked>
-                      <span>
-                        <strong>Domain Baru (Bantu Beli &amp; Setup AMC)</strong>
-                        <small>Tim AMC bantu cek ketersediaan, daftarkan, &amp; hubungkan ke akun Anda.</small>
-                      </span>
-                    </label>
-                    <label class="checkout-radio-card">
-                      <input type="radio" name="order-domain-mode" value="own_domain">
-                      <span>
-                        <strong>Sudah Punya Domain Sendiri</strong>
-                        <small>Tim AMC pandu koneksi Cloudflare Email Routing agar langsung aktif.</small>
-                      </span>
-                    </label>
-                  </div>
-                </div>
+            </div>
+            <div class="pricing-trust-item">
+              <span class="pricing-trust-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
+              </span>
+              <div>
+                <strong>Custom Domain Eksklusif</strong>
+                <p>Tim AMC bantu daftar &amp; konfigurasi Cloudflare Email Routing agar domain pribadi Anda langsung siap pakai.</p>
               </div>
-
-              <div class="checkout-meta-grid">
-                <div class="form-field">
-                  <label for="input-order-whatsapp">Nomor WhatsApp Aktif (opsional)</label>
-                  <input type="tel" id="input-order-whatsapp" class="text-input" placeholder="contoh: 081234567890" maxlength="32">
-                </div>
-                <div class="form-field">
-                  <label for="input-order-notes">Catatan untuk Tim AMC (opsional)</label>
-                  <input type="text" id="input-order-notes" class="text-input" placeholder="Misal: alternatif domain atau jadwal aktif" maxlength="250">
-                </div>
+            </div>
+            <div class="pricing-trust-item">
+              <span class="pricing-trust-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
+              </span>
+              <div>
+                <strong>Konfirmasi WhatsApp CS</strong>
+                <p>Butuh aktivasi prioritas atau cek ketersediaan domain? Tim AMC siap membantu langsung lewat WhatsApp.</p>
               </div>
-
-              <p class="builder-error hidden" id="order-form-error" role="alert"></p>
-
-              <div class="checkout-submit-row">
-                <div class="checkout-total-preview">
-                  <span>Total Pembayaran</span>
-                  <strong id="checkout-total-price">Rp 49.000</strong>
-                </div>
-                <button type="submit" class="btn btn-primary" id="btn-submit-order">
-                  Buat Invoice &amp; Tampilkan QRIS
-                </button>
-              </div>
-            </form>
-
-            <!-- Right: Live Invoice & QRIS Payment Panel -->
-            <section class="admin-card checkout-payment-card" id="checkout-payment-card" aria-label="Pembayaran QRIS">
-              <div class="admin-card-head">
-                <div class="card-head-with-step">
-                  <span class="step-badge" aria-hidden="true">2</span>
-                  <div>
-                    <h2 id="payment-card-title">Pembayaran QRIS Instan</h2>
-                    <p class="card-sub" id="payment-card-sub">Scan QRIS menggunakan semua e-wallet &amp; m-banking (Dana, OVO, GoPay, BCA, Mandiri, BRI, dll.).</p>
-                  </div>
-                </div>
-                <span class="badge badge-brand" id="payment-invoice-status">Siap Order</span>
-              </div>
-
-              <div class="payment-invoice-meta" id="payment-invoice-meta">
-                <div class="payment-meta-row">
-                  <span>Paket Dipilih</span>
-                  <strong id="pay-meta-plan">AMC Mail Premium (30 Hari)</strong>
-                </div>
-                <div class="payment-meta-row hidden" id="pay-meta-invoice-row">
-                  <span>Nomor Invoice</span>
-                  <strong class="mono" id="pay-meta-invoice">-</strong>
-                </div>
-                <div class="payment-meta-row hidden" id="pay-meta-domain-row">
-                  <span>Custom Domain</span>
-                  <strong class="mono" id="pay-meta-domain">-</strong>
-                </div>
-                <div class="payment-meta-row is-total">
-                  <span>Nominal Bayar</span>
-                  <div class="payment-amount-wrap">
-                    <strong class="mono" id="pay-meta-amount">Rp 49.000</strong>
-                    <button type="button" class="btn btn-sm btn-copy-anim" id="btn-copy-pay-amount">Salin</button>
-                  </div>
-                </div>
-              </div>
-
-              <div class="payment-qris-stage">
-                <div class="payment-qris-frame">
-                  <img id="payment-qris-img" src="/assets/qris-amc.png" alt="Kode QRIS Pembayaran AMC Mail">
-                </div>
-                <div class="payment-qris-caption" id="payment-qris-caption">
-                  Scan QRIS AMC di atas lalu masukkan nominal <strong>Rp 49.000</strong>.
-                </div>
-                <div class="payment-qris-tools">
-                  <a href="/assets/qris-amc.png" download="QRIS-AMC-Mail.png" class="btn btn-soft btn-sm" id="btn-download-qris">Unduh Gambar QRIS</a>
-                </div>
-              </div>
-
-              <!-- Confirmation Controls (shown once an active order exists) -->
-              <div class="payment-confirm-box hidden" id="payment-confirm-box">
-                <div class="form-field">
-                  <label for="input-payment-note">Nama Pengirim / Catatan Transfer (opsional)</label>
-                  <input type="text" id="input-payment-note" class="text-input" placeholder="Misal: Transfer dari DANA a.n. Budi" maxlength="200">
-                </div>
-                <div class="payment-confirm-actions">
-                  <button type="button" class="btn btn-primary" id="btn-confirm-order-paid">Saya Sudah Bayar (Kirim Verifikasi)</button>
-                  <a href="https://wa.me/6285117120101" target="_blank" rel="noopener noreferrer" class="btn btn-wa-confirm" id="btn-order-wa-cs">
-                    Konfirmasi via WhatsApp CS
-                  </a>
-                </div>
-              </div>
-            </section>
+            </div>
           </section>
 
           <!-- User Order History -->
@@ -1815,7 +1708,7 @@
             <div class="admin-card-head">
               <div>
                 <h2>Riwayat Pesanan Langganan Anda</h2>
-                <p class="card-sub">Pantau status aktivasi paket &amp; custom domain secara real-time.</p>
+                <p class="card-sub">Pantau status aktivasi paket &amp; custom domain secara real-time, atau lanjutkan pembayaran di halaman Checkout.</p>
               </div>
               <button type="button" class="btn btn-soft btn-sm" id="btn-refresh-user-orders">Segarkan</button>
             </div>
@@ -2142,7 +2035,7 @@
 
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=20261212e"></script>
+  <script type="module" src="/js/app.js?v=20261212g"></script>
   <script src="/js/amc-seasonal.js?v=20261212b" data-amc-site="amcmail" defer></script>
 </body>
 </html>

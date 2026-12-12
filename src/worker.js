@@ -1224,7 +1224,11 @@ export default {
       }
       if (env.ASSETS) {
         const cleanPath = url.pathname.replace(/\/+$/, '') || '/';
-        if (cleanPath === '/2fa' || cleanPath === '/langganan' || cleanPath === '/order' || cleanPath === '/pricing') {
+        if (cleanPath === '/checkout' || cleanPath === '/order') {
+          const checkoutUrl = new URL('/checkout.html', url.origin);
+          return await env.ASSETS.fetch(new Request(checkoutUrl.toString(), request));
+        }
+        if (cleanPath === '/2fa' || cleanPath === '/langganan' || cleanPath === '/pricing') {
           const indexUrl = new URL('/index.html', url.origin);
           return await env.ASSETS.fetch(new Request(indexUrl.toString(), request));
         }
