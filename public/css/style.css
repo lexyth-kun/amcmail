@@ -4160,7 +4160,7 @@ body.is-admin-mode .header-order-link {
     order: 3;
     width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     border-radius: 16px;
   }
   .public-tool-link {
@@ -8779,5 +8779,208 @@ body.checkout-page-body {
   }
 }
 
+/* ==========================================================================
+   Standalone Langganan Button (Separated from Inbox & 2FA Segmented Nav)
+   ========================================================================== */
+.header-pricing-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-control);
+  background: var(--brand-soft);
+  color: var(--brand-soft-text);
+  font-size: 0.81rem;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.1);
+  transition: background var(--transition), color var(--transition), border-color var(--transition), transform var(--transition), box-shadow var(--transition);
+}
 
+.header-pricing-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
 
+.header-pricing-btn:hover:not(.is-active) {
+  background: var(--bg-hover);
+  border-color: var(--blue-main);
+  color: var(--brand-strong);
+  box-shadow: 0 10px 22px rgba(56, 189, 248, 0.2);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.header-pricing-btn.is-active {
+  background: var(--brand-gradient);
+  border-color: rgba(255, 255, 255, 0.55);
+  color: var(--text-on-brand);
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.32);
+  text-decoration: none;
+}
+
+[data-theme="dark"] .header-pricing-btn:not(.is-active) {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(125, 211, 252, 0.34);
+  color: #e0f2fe;
+}
+
+body.is-admin-mode .header-pricing-btn,
+body.is-admin-mode .header-user-btn {
+  display: none;
+}
+
+@media (max-width: 820px) {
+  .header-pricing-btn {
+    min-height: 38px;
+    padding: 0 11px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+}
+
+@media (max-width: 420px) {
+  .header-pricing-btn {
+    padding: 0 9px;
+    font-size: 0.73rem;
+  }
+}
+
+/* ==========================================================================
+   Admin Settings View Mobile Responsive Fixes (<= 820px)
+   ========================================================================== */
+#admin-view-settings,
+#admin-view-settings .outbound-config-card,
+#admin-view-settings .outbound-top-grid,
+#admin-view-settings .outbound-provider-panel,
+#admin-view-settings .outbound-smtp-grid,
+#admin-view-settings .outbound-info-box,
+#admin-view-settings .settings-grid,
+#admin-view-settings .settings-card,
+#admin-view-settings .form-field {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+@media (max-width: 820px) {
+  #admin-view-settings {
+    width: 100%;
+    overflow-x: clip;
+  }
+
+  #admin-view-settings .outbound-config-card,
+  #admin-view-settings .settings-card {
+    padding: 15px 13px;
+    gap: 13px;
+  }
+
+  #admin-view-settings .admin-card-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  #admin-view-settings .card-head-with-step {
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  #admin-view-settings .card-head-with-step > div {
+    min-width: 0;
+    flex: 1;
+  }
+
+  #admin-view-settings .admin-card-head h2,
+  #admin-view-settings .settings-card h2 {
+    font-size: 1rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  #admin-view-settings .card-sub,
+  #admin-view-settings .field-hint,
+  #admin-view-settings .outbound-info-box p,
+  #admin-view-settings .blob-switch-text {
+    font-size: 0.8rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  #admin-view-settings code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  #admin-view-settings .outbound-top-grid,
+  #admin-view-settings .outbound-smtp-grid,
+  #admin-view-settings .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  #admin-view-settings .outbound-provider-panel {
+    padding: 12px;
+  }
+
+  #admin-view-settings .outbound-info-title {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  #admin-view-settings .outbound-secret-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  #admin-view-settings .compose-label-row {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  #admin-view-settings .text-input,
+  #admin-view-settings .select-input,
+  #admin-view-settings .amc-dd-trigger {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+
+  #admin-view-settings .amc-dd-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  #admin-view-settings .toolbar-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+  }
+
+  #admin-view-settings .toolbar-group .btn,
+  #admin-view-settings .settings-card > button[type="submit"],
+  #admin-view-settings .outbound-secret-row .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  #admin-view-settings .badge {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.35;
+  }
+}
