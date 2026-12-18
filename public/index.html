@@ -2,6 +2,8 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
+    <script src="/amc-fx.js?v=20261218fx1"></script>
+    <link rel="stylesheet" href="/amc-fx.css?v=20261218fx1"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>AMC Mail | Al Muthi Creative</title>
   <meta name="description" content="AMC Mail: layanan kotak masuk email multi-domain, paket langganan & custom domain, serta generator kode 2FA TOTP dengan Scan QR Al Muthi Creative.">
@@ -14,9 +16,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/amc-apple-180.png?v=w20261124">
   <link rel="manifest" href="/manifest.json?v=w20261124">
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="preload" href="/assets/jakarta.woff2" as="font" type="font/woff2" crossorigin>
 
   <script>
     (function () {
@@ -28,8 +28,8 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="/css/style.css?v=20261212i">
-  <link rel="stylesheet" href="/css/amc-seasonal.css?v=20261212b">
+  <link rel="stylesheet" href="/css/style.css?v=20261218fx1">
+  <link rel="stylesheet" href="/css/amc-seasonal.css?v=20261218fx1">
 </head>
 <body>
   <a href="#main-content" class="skip-link">Langsung ke konten utama</a>
@@ -202,6 +202,7 @@
           <span class="blob-zzz"><i>z</i><i>z</i><i>Z</i></span>
         </span>
       </button>
+      <button type="button" class="sidebar-theme-row" data-amc-fx="row" role="switch" aria-checked="false" aria-label="Efek animasi"></button>
       <button type="button" class="btn btn-sm btn-danger-outline hidden" id="btn-sidebar-logout">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -287,6 +288,7 @@
           </span>
           <span class="blob-zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></span>
         </button>
+        <button type="button" data-amc-fx="icon" role="switch" aria-checked="false" aria-label="Efek animasi"></button>
 
         <button type="button" class="owner-login-icon" id="btn-open-admin" aria-label="Login Admin" title="Login Admin">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -2034,7 +2036,7 @@
 
   <div class="toast-stack" id="toast-stack" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="/js/app.js?v=20261212g"></script>
-  <script src="/js/amc-seasonal.js?v=20261212b" data-amc-site="amcmail" defer></script>
+  <script type="module" src="/js/app.js?v=20261218fx1"></script>
+  <script src="/js/amc-seasonal.js?v=20261218fx1" data-amc-site="amcmail" defer></script>
 </body>
 </html>

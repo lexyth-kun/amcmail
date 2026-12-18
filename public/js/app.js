@@ -571,7 +571,8 @@ let lastClickedButton = null;
 let navBlobGlideTimer = null;
 
 function prefersReducedMotion() {
-  return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  return document.documentElement.dataset.amcSeasonalFx === 'off' ||
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 }
 
 function waitMs(ms) {
