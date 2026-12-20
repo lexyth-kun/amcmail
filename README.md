@@ -15,6 +15,10 @@ Layanan kotak masuk email multi-domain, generator autentikasi 2 faktor (2FA TOTP
   4. **SMTP Kustom** (SMTPS Port 465 / STARTTLS Port 587 via `cloudflare:sockets` — mendukung Cloudflare SMTP `smtp.mx.cloudflare.net:465`, Brevo SMTP, Zoho, Mailgun, dll.).
 - **Workspace Admin terpadu**: Buat & Kelola Email (tunggal/massal, tombol Kirim langsung, dan salin link inbox), Kirim Email & Riwayat Terkirim, Semua Pesan (Catch-All terpadu + tombol Balas), Kelola Domain, dan Pengaturan Pengiriman & Retensi.
 
+## Produksi
+
+https://mail.amc.web.id memakai Worker `mail-amc`. Jalankan `npm run deploy` untuk mempertahankan variabel produksi dan binding D1 `amcmail-db`.
+
 ## Struktur folder siap deploy
 
 ```text

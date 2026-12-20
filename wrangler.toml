@@ -1,4 +1,5 @@
-name = "amcmail"
+name = "mail-amc"
+routes = [{ pattern = "mail.amc.web.id", custom_domain = true }]
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]

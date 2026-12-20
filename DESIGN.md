@@ -1,7 +1,7 @@
 # DESIGN.md: AMC Mail (Al Muthi Creative)
 
 ## Direction
-Clean, full-viewport, ultra-lightweight pure-white email reader, RFC 6238 2FA Authenticator, Microsoft / Outlook OAuth Inbox Reader, and multi-domain mailbox manager for Al Muthi Creative (`tempmail.amc.web.id`), uniting frictionless desktop split-pane ergonomics with the exact sky-blue visual identity of `order.amc.web.id`. Zero 3D/WebGL dependencies, zero countdown timers, zero empty desktop whitespace, and zero random address generation.
+Clean, full-viewport, ultra-lightweight pure-white email reader, RFC 6238 2FA Authenticator, Microsoft / Outlook OAuth Inbox Reader, and multi-domain mailbox manager for Al Muthi Creative (`mail.amc.web.id`), uniting frictionless desktop split-pane ergonomics with the exact sky-blue visual identity of `order.amc.web.id`. Zero 3D/WebGL dependencies, zero countdown timers, zero empty desktop whitespace, and zero random address generation.
 
 - **Brand Name**: **AMC Mail** (Al Muthi Creative).
 - **Single Font (Matching `order.amc.web.id`)**: `Plus Jakarta Sans` (`400;500;600;700;800;900`) exclusively across every surface, dropdown, tab, table, 2FA code display, email code block, and sanitized email iframe.
