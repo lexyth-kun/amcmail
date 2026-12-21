@@ -648,7 +648,22 @@ export async function ensureMailboxesTable(db) {
       .run();
   }
 
+  if (!(await tableHasColumn(db, 'mailboxes', 'access_key'))) {
+    await db.prepare('ALTER TABLE mailboxes ADD COLUMN access_key TEXT DEFAULT NULL').run();
+  }
+
   ensuredDbs.add(db);
+}
+
+function generateMailboxAccessKey() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  let out = '';
+  const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+  for (let i = 0; i < bytes.length; i++) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
 }
 
 export async function getMailbox(db, rawAddress) {
@@ -656,7 +671,7 @@ export async function getMailbox(db, rawAddress) {
   const normalized = normalizeEmailAddress(rawAddress);
   if (!normalized) return null;
   const row = await db
-    .prepare('SELECT id, address, local_part, domain, label, status, created_at, updated_at FROM mailboxes WHERE address = ?')
+    .prepare('SELECT id, address, local_part, domain, label, status, access_key, created_at, updated_at FROM mailboxes WHERE address = ?')
     .bind(normalized.address)
     .first();
   if (!row) return null;
@@ -667,6 +682,7 @@ export async function getMailbox(db, rawAddress) {
     domain: row.domain,
     label: row.label || '',
     status: row.status || 'active',
+    accessKey: row.access_key || '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -696,6 +712,7 @@ export async function listAdminMailboxes(db, { domain = 'all', q = '' } = {}) {
          m.domain,
          m.label,
          m.status,
+         m.access_key,
          m.created_at,
          m.updated_at,
          COUNT(e.id) AS total_emails,
@@ -717,6 +734,7 @@ export async function listAdminMailboxes(db, { domain = 'all', q = '' } = {}) {
     domain: r.domain,
     label: r.label || '',
     status: r.status || 'active',
+    accessKey: r.access_key || '',
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     totalEmails: Number(r.total_emails || 0),
@@ -779,10 +797,19 @@ export async function updateMailbox(db, id, patch) {
   const now = Date.now();
   const nextStatus = ['active', 'disabled'].includes(patch.status) ? patch.status : existing.status;
   const nextLabel = patch.label !== undefined ? String(patch.label || '').trim().slice(0, 160) : existing.label;
+  let nextAccessKey = existing.access_key || null;
+  if (patch.clearAccessKey === true) {
+    nextAccessKey = null;
+  } else if (patch.rotateAccessKey === true) {
+    nextAccessKey = generateMailboxAccessKey();
+  } else if (patch.accessKey !== undefined) {
+    const cleanKey = String(patch.accessKey || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+    nextAccessKey = cleanKey || null;
+  }
 
   await db
-    .prepare('UPDATE mailboxes SET status = ?, label = ?, updated_at = ? WHERE id = ?')
-    .bind(nextStatus, nextLabel, now, id)
+    .prepare('UPDATE mailboxes SET status = ?, label = ?, access_key = ?, updated_at = ? WHERE id = ?')
+    .bind(nextStatus, nextLabel, nextAccessKey, now, id)
     .run();
 
   return db.prepare('SELECT * FROM mailboxes WHERE id = ?').bind(id).first();
@@ -1877,6 +1904,7 @@ export async function listUserMailboxes(db, userId) {
          m.domain,
          m.label,
          m.status,
+         m.access_key,
          m.created_at,
          m.updated_at,
          d.tier AS domain_tier,

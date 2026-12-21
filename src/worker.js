@@ -63,6 +63,7 @@ import {
 import {
   buildUserCookieHeader,
   computeSecretFingerprint,
+  constantTimeEqual,
   createAdminToken,
   createUserToken,
   decryptVaultSecret,
@@ -129,7 +130,7 @@ function isSimulatorAllowed(env) {
   return String(env?.ALLOW_SIMULATOR || '').toLowerCase() === 'true';
 }
 
-async function verifyPublicMailboxAccess(db, address) {
+async function verifyPublicMailboxAccess(db, address, providedKey = '') {
   const mailbox = await getMailbox(db, address);
   if (!mailbox) {
     return {
@@ -150,6 +151,20 @@ async function verifyPublicMailboxAccess(db, address) {
         'MAILBOX_DISABLED'
       ),
     };
+  }
+  if (mailbox.accessKey) {
+    const candidate = String(providedKey || '').trim();
+    const matched = candidate ? await constantTimeEqual(candidate, mailbox.accessKey) : false;
+    if (!matched) {
+      return {
+        ok: false,
+        response: errorJson(
+          `Kotak masuk ${address} diproteksi tautan khusus. Buka melalui tautan resmi dari Admin AMC.`,
+          403,
+          'MAILBOX_KEY_REQUIRED'
+        ),
+      };
+    }
   }
   return { ok: true, mailbox };
 }
@@ -209,7 +224,7 @@ async function handleApi(request, env, url) {
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-User-Token',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-User-Token, X-Mailbox-Key',
       },
     });
   }
@@ -275,7 +290,8 @@ async function handleApi(request, env, url) {
     const isAdmin = await isAdminRequest(request, env);
     let mailbox = null;
     if (!isAdmin) {
-      const access = await verifyPublicMailboxAccess(env.DB, normalized.address);
+      const providedKey = searchParams.get('key') || request.headers.get('X-Mailbox-Key') || '';
+      const access = await verifyPublicMailboxAccess(env.DB, normalized.address, providedKey);
       if (!access.ok) return access.response;
       mailbox = access.mailbox;
     } else {
@@ -293,7 +309,9 @@ async function handleApi(request, env, url) {
       domain: normalized.domain,
       localPart: normalized.localPart,
       mailboxRegistered: Boolean(mailbox),
-      mailbox: mailbox ? { id: mailbox.id, label: mailbox.label, status: mailbox.status } : null,
+      mailbox: mailbox
+        ? { id: mailbox.id, label: mailbox.label, status: mailbox.status, protected: Boolean(mailbox.accessKey) }
+        : null,
       ...data,
     });
   }
@@ -320,7 +338,8 @@ async function handleApi(request, env, url) {
     if (!isAdmin) {
       const normalized = normalizeEmailAddress(searchParams.get('address') || '');
       if (!normalized) return errorJson('Parameter address diperlukan.', 400);
-      const access = await verifyPublicMailboxAccess(env.DB, normalized.address);
+      const providedKey = searchParams.get('key') || request.headers.get('X-Mailbox-Key') || '';
+      const access = await verifyPublicMailboxAccess(env.DB, normalized.address, providedKey);
       if (!access.ok) return access.response;
       expectedRecipient = normalized.address;
     }
@@ -346,7 +365,8 @@ async function handleApi(request, env, url) {
     if (!isAdmin) {
       const normalized = normalizeEmailAddress(searchParams.get('address') || '');
       if (!normalized) return errorJson('Parameter address diperlukan.', 400);
-      const access = await verifyPublicMailboxAccess(env.DB, normalized.address);
+      const providedKey = searchParams.get('key') || request.headers.get('X-Mailbox-Key') || '';
+      const access = await verifyPublicMailboxAccess(env.DB, normalized.address, providedKey);
       if (!access.ok) return access.response;
       expectedRecipient = normalized.address;
     }
@@ -379,7 +399,8 @@ async function handleApi(request, env, url) {
       if (!normalized || normalized.address !== att.recipient) {
         return errorJson('Akses lampiran ditolak.', 403, 'FORBIDDEN');
       }
-      const access = await verifyPublicMailboxAccess(env.DB, normalized.address);
+      const providedKey = searchParams.get('key') || request.headers.get('X-Mailbox-Key') || '';
+      const access = await verifyPublicMailboxAccess(env.DB, normalized.address, providedKey);
       if (!access.ok) return access.response;
     }
 

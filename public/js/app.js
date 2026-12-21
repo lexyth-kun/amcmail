@@ -53,6 +53,7 @@ const state = {
   activeDomain: '',
   activeMailboxValid: false,
   activeMailboxLabel: '',
+  mailboxKeys: {},
 
   filter: 'all',
   searchQuery: '',
@@ -1253,6 +1254,9 @@ function setActiveAddress(localPart, domain, { pushUrl = true } = {}) {
       const url = new URL(window.location.href);
       url.pathname = '/';
       url.searchParams.set('email', full);
+      const savedKey = getMailboxAccessKey(full);
+      if (savedKey) url.searchParams.set('key', savedKey);
+      else url.searchParams.delete('key');
       window.history.replaceState({}, '', url.toString());
     }
   }
@@ -1483,6 +1487,8 @@ async function fetchInbox({ silent = false } = {}) {
       filter: 'all',
       limit: '60',
     });
+    const mbKey = getMailboxAccessKey(addr);
+    if (mbKey) params.set('key', mbKey);
     if (state.searchQuery.trim()) params.set('q', state.searchQuery.trim());
 
     const res = await apiFetch(`/api/inbox?${params.toString()}`, { withOptionalAdmin: true });
@@ -1696,7 +1702,10 @@ ${emailStylesMarkup}
 function buildMessageDetailMarkup(detail, { activeTab, allowExternalImages, mode = 'public' }) {
   const auth = detail.authResults || {};
   const canDelete = mode === 'admin' || state.adminAuthenticated;
-  const addrParam = mode === 'public' ? `?address=${encodeURIComponent(detail.recipient)}` : '';
+  const mbKeyParam = mode === 'public' && getMailboxAccessKey(detail.recipient)
+    ? `&key=${encodeURIComponent(getMailboxAccessKey(detail.recipient))}`
+    : '';
+  const addrParam = mode === 'public' ? `?address=${encodeURIComponent(detail.recipient)}${mbKeyParam}` : '';
   const isUnregisteredCatchall = mode === 'admin' && !state.adminMailboxAddressSet.has(detail.recipient);
   const hasRawSource = Boolean(detail.rawSource);
 
@@ -1918,8 +1927,10 @@ async function openMessage(emailId) {
   els.readerContent.innerHTML = '<div class="state-panel"><h3>Memuat Pesan...</h3></div>';
 
   try {
+    const mbKey = getMailboxAccessKey(addr);
+    const keyQuery = mbKey ? `&key=${encodeURIComponent(mbKey)}` : '';
     const res = await apiFetch(
-      `/api/emails/${encodeURIComponent(emailId)}?address=${encodeURIComponent(addr)}`,
+      `/api/emails/${encodeURIComponent(emailId)}?address=${encodeURIComponent(addr)}${keyQuery}`,
       { withOptionalAdmin: true }
     );
     if (state.selectedId !== emailId) return;
@@ -4368,7 +4379,7 @@ function renderAdminMailboxesTable() {
       return `
         <tr>
           <td style="min-width:168px;">
-            <div class="mono" style="font-weight:700;white-space:nowrap;">${escapeHtml(mb.address)}</div>
+            <div class="mono" style="font-weight:700;white-space:nowrap;">${escapeHtml(mb.address)}${mb.accessKey ? ' <span class="badge badge-otp" style="margin-left:6px;font-size:0.68rem;">Link Khusus</span>' : ''}</div>
             <div style="font-size:0.74rem;color:var(--text-muted);white-space:nowrap;">Dibuat ${escapeHtml(formatRelativeTime(mb.createdAt))}</div>
           </td>
           <td>
@@ -4392,7 +4403,8 @@ function renderAdminMailboxesTable() {
                   : ''
               }
               <button type="button" class="btn btn-sm btn-copy-anim" data-mailbox-copy-addr="${escapeHtml(mb.address)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>Salin</span></button>
-              <button type="button" class="btn btn-sm btn-soft btn-copy-anim" data-mailbox-copy-link="${escapeHtml(mb.address)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>Salin Link</span></button>
+              <button type="button" class="btn btn-sm btn-soft btn-copy-anim" data-mailbox-copy-link="${escapeHtml(mb.address)}" data-mailbox-key="${escapeHtml(mb.accessKey || '')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span>${mb.accessKey ? 'Salin Link Khusus' : 'Salin Link'}</span></button>
+              <button type="button" class="btn btn-sm" data-mailbox-lock-id="${mb.id}" data-mailbox-addr="${escapeHtml(mb.address)}" data-mailbox-locked="${mb.accessKey ? '1' : '0'}">${mb.accessKey ? 'Buka Kunci' : 'Kunci Link'}</button>
               <button type="button" class="btn btn-sm btn-danger-outline" data-mailbox-delete="${mb.id}" data-mailbox-addr="${escapeHtml(mb.address)}">${TRASH_SVG}<span>Hapus</span></button>
             </div>
           </td>
@@ -6302,8 +6314,41 @@ function bindEvents() {
     const copyLinkBtn = e.target.closest('[data-mailbox-copy-link]');
     if (copyLinkBtn) {
       const addr = copyLinkBtn.dataset.mailboxCopyLink;
-      const link = `${window.location.origin}/?email=${encodeURIComponent(addr)}`;
-      copyText(link, `Link inbox ${addr} disalin`, copyLinkBtn);
+      const key = copyLinkBtn.dataset.mailboxKey || '';
+      const link = key
+        ? `${window.location.origin}/?email=${encodeURIComponent(addr)}&key=${encodeURIComponent(key)}`
+        : `${window.location.origin}/?email=${encodeURIComponent(addr)}`;
+      copyText(link, key ? `Link khusus ${addr} disalin` : `Link inbox ${addr} disalin`, copyLinkBtn);
+      return;
+    }
+
+    const lockBtn = e.target.closest('[data-mailbox-lock-id]');
+    if (lockBtn) {
+      const id = lockBtn.dataset.mailboxLockId;
+      const addr = lockBtn.dataset.mailboxAddr;
+      const isLocked = lockBtn.dataset.mailboxLocked === '1';
+      if (isLocked) {
+        if (!(await amcConfirm({ title: 'Buka kunci link khusus?', message: `Setelah dibuka, siapa pun yang tahu alamat ${addr} dapat membukanya tanpa tautan rahasia.` }))) return;
+      }
+      try {
+        const res = await apiFetch(`/api/admin/mailboxes/${id}`, {
+          method: 'PATCH',
+          admin: true,
+          body: isLocked ? { clearAccessKey: true } : { rotateAccessKey: true },
+        });
+        state.adminMailboxes = res.mailboxes || [];
+        renderAdminMailboxesTable();
+        const updatedMb = state.adminMailboxes.find((m) => String(m.id) === String(id));
+        if (!isLocked && updatedMb?.accessKey) {
+          const secretLink = `${window.location.origin}/?email=${encodeURIComponent(addr)}&key=${encodeURIComponent(updatedMb.accessKey)}`;
+          copyText(secretLink, `Link khusus ${addr} aktif & disalin!`, lockBtn);
+        } else {
+          showToast(`Kunci link khusus ${addr} dinonaktifkan.`);
+        }
+      } catch (err) {
+        if (err.status === 401) handleAdminSessionExpired();
+        else showToast(`Gagal mengatur kunci: ${err.message}`, 'error');
+      }
       return;
     }
 
@@ -7296,11 +7341,40 @@ function initCustomDropdownEngine() {
   );
 }
 
+function loadMailboxKeys() {
+  try {
+    const raw = sessionStorage.getItem('amc_mail_box_keys');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') state.mailboxKeys = parsed;
+    }
+  } catch {}
+}
+
+function saveMailboxAccessKey(addr, key) {
+  const cleanAddr = String(addr || '').trim().toLowerCase();
+  const cleanKey = String(key || '').trim();
+  if (!cleanAddr || !cleanKey) return;
+  state.mailboxKeys[cleanAddr] = cleanKey;
+  try {
+    sessionStorage.setItem('amc_mail_box_keys', JSON.stringify(state.mailboxKeys));
+  } catch {}
+}
+
+function getMailboxAccessKey(addr) {
+  return state.mailboxKeys[String(addr || '').trim().toLowerCase()] || '';
+}
+
 async function init() {
   els.footerYear.textContent = String(new Date().getFullYear());
+  loadMailboxKeys();
   const searchParams = new URLSearchParams(window.location.search);
   const shareParam = (searchParams.get('share') || '').trim();
   const urlEmail = (searchParams.get('email') || '').trim();
+  const urlKey = (searchParams.get('key') || '').trim();
+  if (urlEmail && urlKey) {
+    saveMailboxAccessKey(urlEmail, urlKey);
+  }
 
   state.publicTool = shareParam ? '2fa' : resolveToolFromLocation();
 
