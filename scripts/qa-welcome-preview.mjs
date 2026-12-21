@@ -87,6 +87,11 @@ function pageAudit() {
     .filter((el) => getComputedStyle(el).display !== 'none' && el.offsetParent !== null)
     .map((el) => `${el.tagName}.${el.className}`);
   const brokenImages = [...document.images].filter((img) => !img.complete || img.naturalWidth === 0).length;
+  // Logo header: harus termuat, tampil 44px, dan resolusi sumber >= 2x supaya tajam di layar retina.
+  const logoEl = document.querySelector('img[alt="Al Muthi Creative (AMC)"]');
+  const logo = logoEl
+    ? { natural: logoEl.naturalWidth, rendered: Math.round(logoEl.getBoundingClientRect().width), sharp: logoEl.naturalWidth >= logoEl.getBoundingClientRect().width * 2 }
+    : null;
 
   const contrast = [];
   for (const el of document.querySelectorAll('body *')) {
@@ -104,11 +109,10 @@ function pageAudit() {
     const large = size >= 24 || (bold && size >= 18.66);
     contrast.push({ text: el.textContent.trim().slice(0, 40), ratio: Math.round(ratio * 100) / 100, need: large ? 3 : 4.5 });
   }
-  // Wordmark "AMC" di kotak logo = logotype (dikecualikan WCAG 1.4.3).
-  const checked = contrast.filter((c) => c.text !== 'AMC');
+  const checked = contrast;
   const failures = checked.filter((c) => c.ratio < c.need);
   const minRatio = Math.min(...checked.map((c) => c.ratio));
-  return { overflowX, offenders: offenders.slice(0, 10), brokenImages, textNodes: checked.length, minRatio, failures };
+  return { overflowX, offenders: offenders.slice(0, 10), brokenImages, logo, textNodes: checked.length, minRatio, failures };
 }
 
 const report = [];
@@ -127,7 +131,7 @@ for (const [variant, file] of [['email', 'welcome-preview.html'], ['google', 'we
       const darkSuffix = scheme === 'dark' ? '-dark' : '';
       const shot = resolve(outDir, `welcome-${vpName}${suffix}${darkSuffix}.png`);
       await page.screenshot({ path: shot, fullPage: true });
-      const ok = audit.overflowX <= 0 && audit.offenders.length === 0 && audit.brokenImages === 0 && audit.failures.length === 0 && consoleErrors.length === 0;
+      const ok = audit.overflowX <= 0 && audit.offenders.length === 0 && audit.brokenImages === 0 && audit.logo?.sharp === true && audit.logo.rendered === 44 && audit.failures.length === 0 && consoleErrors.length === 0;
       allOk &&= ok;
       report.push({ variant, viewport: `${vp.width}x${vp.height}`, scheme, ok, ...audit, consoleErrors, screenshot: shot });
       await page.close();
@@ -139,7 +143,7 @@ await browser.close();
 writeFileSync(resolve(outDir, 'welcome-qa-report.json'), JSON.stringify(report, null, 2));
 for (const r of report) {
   console.log(
-    `${r.ok ? 'PASS' : 'FAIL'} ${r.variant.padEnd(6)} ${r.viewport.padEnd(8)} ${r.scheme.padEnd(5)} overflowX=${r.overflowX} offenders=${r.offenders.length} brokenImg=${r.brokenImages} consoleErr=${r.consoleErrors.length} textNodes=${r.textNodes} minContrast=${r.minRatio} contrastFail=${r.failures.length}`
+    `${r.ok ? 'PASS' : 'FAIL'} ${r.variant.padEnd(6)} ${r.viewport.padEnd(8)} ${r.scheme.padEnd(5)} overflowX=${r.overflowX} offenders=${r.offenders.length} brokenImg=${r.brokenImages} logo=${r.logo ? `${r.logo.rendered}px<-${r.logo.natural}px` : 'MISSING'} consoleErr=${r.consoleErrors.length} textNodes=${r.textNodes} minContrast=${r.minRatio} contrastFail=${r.failures.length}`
   );
   if (!r.ok) console.log('   ', JSON.stringify({ offenders: r.offenders, failures: r.failures, consoleErrors: r.consoleErrors }));
 }
