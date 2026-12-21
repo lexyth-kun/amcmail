@@ -75,6 +75,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import { buildSimulatedEmail } from './simulator.js';
+import { handleReceiptRequest } from './receipt.js';
 import { handleWelcomeRequest, purgeTransactionalRateLimits } from './transactional.js';
 import { generateTotpCode, parseTotpInput } from './totp.js';
 import {
@@ -196,6 +197,10 @@ async function handleApi(request, env, url) {
   // Endpoint transaksional punya CORS ketat sendiri, jadi dirutekan sebelum preflight global.
   if (pathname === '/api/transactional/welcome') {
     return handleWelcomeRequest(request, env);
+  }
+  // Struk lunas: server-ke-server dari amc-pay, tanpa CORS.
+  if (pathname === '/api/transactional/receipt') {
+    return handleReceiptRequest(request, env);
   }
 
   if (method === 'OPTIONS') {
