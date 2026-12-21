@@ -6334,7 +6334,7 @@ function bindEvents() {
         const res = await apiFetch(`/api/admin/mailboxes/${id}`, {
           method: 'PATCH',
           admin: true,
-          body: isLocked ? { clearAccessKey: true } : { rotateAccessKey: true },
+          body: JSON.stringify(isLocked ? { clearAccessKey: true } : { rotateAccessKey: true }),
         });
         state.adminMailboxes = res.mailboxes || [];
         renderAdminMailboxesTable();
