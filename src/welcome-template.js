@@ -10,7 +10,8 @@ const LINKS = {
   order: 'https://order.amc.web.id',
   snk: 'https://snk.amc.web.id',
   wa: 'https://wa.me/628197642010',
-  telegram: 'https://t.me/infoamc0',
+  telegram: 'https://t.me/AMC_Bluebot',
+  logo: 'https://pay.amc.web.id/assets/icon-192.png',
   site: 'https://amc.web.id',
 };
 
@@ -185,7 +186,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td valign="middle" style="padding-right:10px;">
-                          <div style="width:40px;height:40px;line-height:40px;border-radius:11px;background:${COLORS.sky};background-image:linear-gradient(135deg,${COLORS.skyLight},${COLORS.skyDark});color:#FFFFFF;font-family:${FONT_STACK};font-size:14px;font-weight:800;letter-spacing:0.5px;text-align:center;">AMC</div>
+                          <img src="${LINKS.logo}" alt="Al Muthi Creative (AMC)" width="44" height="44" style="display:block;width:44px;height:44px;border-radius:12px;border:0;outline:none;text-decoration:none;">
                         </td>
                         <td valign="middle" style="font-family:${FONT_STACK};">
                           <p class="amc-text" style="margin:0;font-size:14px;line-height:18px;font-weight:800;letter-spacing:1.4px;color:${COLORS.text};">AL MUTHI CREATIVE</p>
@@ -251,7 +252,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
                   <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Bot WA Resmi: <a href="${LINKS.wa}" class="amc-link" style="${linkStyle}">0819-764-2010</a></td>
                 </tr>
                 <tr>
-                  <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Channel Promo Telegram: <a href="${LINKS.telegram}" class="amc-link" style="${linkStyle}">t.me/infoamc0</a></td>
+                  <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Bot Telegram: <a href="${LINKS.telegram}" class="amc-link" style="${linkStyle}">t.me/AMC_Bluebot</a></td>
                 </tr>
                 <tr>
                   <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Syarat Garansi: <a href="${LINKS.snk}" class="amc-link" style="${linkStyle}">snk.amc.web.id</a></td>
@@ -297,7 +298,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
     '',
     'BUTUH BANTUAN CEPAT?',
     `- Bot WA Resmi (0819-764-2010): ${LINKS.wa}`,
-    `- Channel Promo Telegram: ${LINKS.telegram}`,
+    `- Bot Telegram: ${LINKS.telegram}`,
     `- Syarat Garansi: ${LINKS.snk}`,
     '',
     '--',

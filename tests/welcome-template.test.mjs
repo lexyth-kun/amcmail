@@ -50,11 +50,27 @@ test('HTML memuat nama, email, CTA, referral 10% dan milestone 10 teman aktif', 
   assert.ok(html.includes('AL MUTHI CREATIVE'));
   assert.ok(html.includes('https://wa.me/628197642010'));
   assert.ok(html.includes('0819-764-2010'));
-  assert.ok(html.includes('https://t.me/infoamc0'));
+  assert.ok(html.includes('https://t.me/AMC_Bluebot'));
+  assert.ok(html.includes('Bot Telegram:'));
+  assert.ok(!html.includes('infoamc0'), 'tidak ada sisa channel lama');
+  assert.ok(!html.includes('Channel Promo Telegram'));
   assert.ok(html.includes('https://snk.amc.web.id'));
   assert.ok(html.includes('info@amc.web.id'));
   assert.ok(html.includes('abaikan email ini'));
   assert.ok(!/<link\b[^>]*stylesheet/i.test(html), 'tanpa CSS eksternal');
+});
+
+test('header memakai logo PNG resmi AMC (HTTPS, ukuran & alt eksplisit)', () => {
+  const { html } = buildWelcomeEmail({ email: 'a@b.co' });
+  const imgs = html.match(/<img\b[^>]*>/gi) || [];
+  assert.equal(imgs.length, 1, 'hanya satu gambar: logo header');
+  const [logo] = imgs;
+  assert.match(logo, /src="https:\/\/pay\.amc\.web\.id\/assets\/icon-192\.png"/);
+  assert.match(logo, /alt="Al Muthi Creative \(AMC\)"/);
+  assert.match(logo, /width="44"/);
+  assert.match(logo, /height="44"/);
+  assert.match(logo, /style="display:block;width:44px;height:44px;border-radius:12px;border:0;outline:none;text-decoration:none;"/);
+  assert.ok(!/>AMC<\/div>/.test(html), 'kotak teks AMC lama sudah diganti');
 });
 
 test('baris kode referral hanya tampil bila ada; metode Google terbaca', () => {
@@ -88,11 +104,12 @@ test('versi plain-text rapi: tanpa tag HTML/entity, memuat poin penting', () => 
     '10 teman aktif',
     'Mulai Belanja di AMC: https://order.amc.web.id',
     'https://wa.me/628197642010',
-    'https://t.me/infoamc0',
+    '- Bot Telegram: https://t.me/AMC_Bluebot',
     'https://snk.amc.web.id',
   ]) {
     assert.ok(text.includes(needle), `plain-text memuat "${needle}"`);
   }
+  assert.ok(!text.includes('infoamc0'), 'plain-text tanpa sisa channel lama');
   assert.ok(text.split('\n').every((line) => line.length <= 260), 'baris plain-text tidak kebablasan');
 });
 
