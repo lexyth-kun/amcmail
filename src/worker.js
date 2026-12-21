@@ -75,6 +75,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import { buildSimulatedEmail } from './simulator.js';
+import { handleWelcomeRequest, purgeTransactionalRateLimits } from './transactional.js';
 import { generateTotpCode, parseTotpInput } from './totp.js';
 import {
   makeSentSnippet,
@@ -191,6 +192,11 @@ async function listDecryptedUserTotpKeys(db, userId, env) {
 async function handleApi(request, env, url) {
   const { pathname, searchParams } = url;
   const method = request.method.toUpperCase();
+
+  // Endpoint transaksional punya CORS ketat sendiri, jadi dirutekan sebelum preflight global.
+  if (pathname === '/api/transactional/welcome') {
+    return handleWelcomeRequest(request, env);
+  }
 
   if (method === 'OPTIONS') {
     return new Response(null, {
@@ -1270,5 +1276,11 @@ export default {
   async scheduled(event, env, ctx) {
     const purged = await purgeExpiredEmails(env.DB);
     console.log(`[AMC Mail cron] Purged ${purged} expired emails`);
+    try {
+      const purgedBuckets = await purgeTransactionalRateLimits(env.DB);
+      console.log(`[AMC Mail cron] Purged ${purgedBuckets} transactional rate-limit buckets`);
+    } catch (err) {
+      console.error('[AMC Mail cron] Transactional rate-limit purge failed', err);
+    }
   },
 };
