@@ -1,4 +1,3 @@
-const DEFAULT_DEV_PIN = 'amc2026';
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 
 const textEncoder = new TextEncoder();
@@ -35,9 +34,9 @@ export async function constantTimeEqual(a, b) {
 }
 
 export function getAdminConfig(env) {
-  const pin = (env?.ADMIN_PIN || '').trim() || DEFAULT_DEV_PIN;
-  const isDefaultPin = !(env?.ADMIN_PIN || '').trim() || pin === DEFAULT_DEV_PIN;
-  const secret = (env?.AUTH_SECRET || '').trim() || `amc-fallback-hmac:${pin}`;
+  const pin = (env?.ADMIN_PIN || '').trim();
+  const isDefaultPin = !pin;
+  const secret = (env?.AUTH_SECRET || '').trim() || (pin ? `amc-fallback-hmac:${pin}` : '');
   return { pin, secret, isDefaultPin };
 }
 
@@ -53,12 +52,14 @@ async function getHmacKey(secret) {
 
 export async function verifyAdminPin(candidatePin, env) {
   const { pin, isDefaultPin } = getAdminConfig(env);
+  if (!pin) return { valid: false, isDefaultPin: true };
   const valid = await constantTimeEqual(String(candidatePin || '').trim(), pin);
   return { valid, isDefaultPin };
 }
 
 export async function createAdminToken(env) {
   const { secret } = getAdminConfig(env);
+  if (!secret) throw new Error('ADMIN_PIN atau AUTH_SECRET belum dikonfigurasi.');
   const now = Date.now();
   const expiresAt = now + TOKEN_TTL_MS;
   const payload = {
@@ -86,6 +87,7 @@ export async function verifyAdminToken(token, env) {
 
   try {
     const { secret } = getAdminConfig(env);
+    if (!secret) return false;
     const key = await getHmacKey(secret);
     const sigBytes = fromBase64Url(sigB64);
     const validSig = await crypto.subtle.verify('HMAC', key, sigBytes, textEncoder.encode(payloadB64));
@@ -182,6 +184,7 @@ export async function verifyPassword(password, storedHash) {
 
 export async function createUserToken(user, env) {
   const { secret } = getAdminConfig(env);
+  if (!secret) throw new Error('AUTH_SECRET belum dikonfigurasi.');
   const now = Date.now();
   const expiresAt = now + USER_TOKEN_TTL_MS;
   const payload = {
@@ -211,6 +214,7 @@ export async function verifyUserToken(token, env) {
 
   try {
     const { secret } = getAdminConfig(env);
+    if (!secret) return null;
     const key = await getHmacKey(`amc-public-user:${secret}`);
     const sigBytes = fromBase64Url(sigB64);
     const validSig = await crypto.subtle.verify('HMAC', key, sigBytes, textEncoder.encode(payloadB64));
@@ -274,13 +278,18 @@ export function buildUserCookieHeader(token, request, maxAgeSeconds = 30 * 24 * 
   return parts.join('; ');
 }
 
-async function getVaultAesKey(env) {
-  const { secret } = getAdminConfig(env);
+async function getVaultAesKeyForSecret(secret) {
+  if (!secret) throw new Error('AUTH_SECRET belum dikonfigurasi.');
   const keyBytes = await crypto.subtle.digest(
     'SHA-256',
     textEncoder.encode(`amc-2fa-vault-v1:${secret}`)
   );
   return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+
+async function getVaultAesKey(env) {
+  const { secret } = getAdminConfig(env);
+  return getVaultAesKeyForSecret(secret);
 }
 
 export async function encryptVaultSecret(plaintext, env) {
@@ -303,8 +312,16 @@ export async function decryptVaultSecret(stored, env) {
   const iv = fromBase64Url(parts[1]);
   const cipherBytes = fromBase64Url(parts[2]);
   const aesKey = await getVaultAesKey(env);
-  const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, cipherBytes);
-  return textDecoder.decode(plainBuf);
+  try {
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, aesKey, cipherBytes);
+    return textDecoder.decode(plainBuf);
+  } catch (err) {
+    const legacySecret = (env?.LEGACY_VAULT_SECRET || '').trim();
+    if (!legacySecret) throw err;
+    const legacyKey = await getVaultAesKeyForSecret(legacySecret);
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, legacyKey, cipherBytes);
+    return textDecoder.decode(plainBuf);
+  }
 }
 
 export async function computeSecretFingerprint(userId, cleanSecret) {
