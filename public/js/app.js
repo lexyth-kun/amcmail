@@ -11,7 +11,7 @@ const STORAGE_KEYS = {
 const LOCAL_PART_REGEX = /^[a-z0-9][a-z0-9._+-]{0,62}$/;
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const SAMPLE_2FA_KEY = 'JBSWY3DPEHPK3PXP';
-const DEFAULT_FREE_DOMAINS = ['simanis.biz.id', 'zizi.web.id', 'bluebot.biz.id', 'almuthi.web.id'];
+const DEFAULT_FREE_DOMAINS = ['amc.web.id', 'simanis.biz.id', 'zizi.web.id', 'bluebot.biz.id', 'almuthi.web.id'];
 
 const ADMIN_VIEW_META = {
   mailboxes: {
@@ -3251,8 +3251,8 @@ function renderUserMailboxStrip() {
       const rem = Math.max(0, Number(sub.monthlyRemaining ?? 10));
       const lim = Number(sub.monthlyLimit || 10);
       els.inboxUserQuotaText.textContent = sub.isExpired
-        ? `Paket sebelumnya telah berakhir · Kuota Gratis tersisa ${rem}/${lim} email bulan ini (4 domain gratis)`
-        : `Sisa ${rem}/${lim} pembuatan email bulan ini · 4 domain gratis aktif`;
+        ? `Paket sebelumnya telah berakhir · Kuota Gratis tersisa ${rem}/${lim} email bulan ini (5 domain gratis)`
+        : `Sisa ${rem}/${lim} pembuatan email bulan ini · 5 domain gratis aktif`;
     } else if (plan === 'premium') {
       els.inboxUserQuotaText.textContent = `Unlimited pembuatan email · Semua domain website terbuka${sub.expiresAt ? ` · Aktif s/d ${formatExpiryDateId(sub.expiresAt)}` : ''}`;
     } else {
@@ -3309,7 +3309,7 @@ async function handleCreateUserMailbox(e) {
   const chosenDomObj = state.domains.find((d) => d.domain === domain);
   if (chosenDomObj && !isDomainAllowedForCurrentUser(chosenDomObj)) {
     if (els.userCreateMbError) {
-      els.userCreateMbError.textContent = `Domain @${domain} khusus paket Premium/Ultra (Rp 49.000/bulan). Pilih salah satu dari 4 domain gratis atau upgrade paket sekarang.`;
+      els.userCreateMbError.textContent = `Domain @${domain} khusus paket Premium/Ultra (Rp 49.000/bulan). Pilih salah satu dari 5 domain gratis atau upgrade paket sekarang.`;
       els.userCreateMbError.classList.remove('hidden');
     }
     showToast(`Domain @${domain} membutuhkan paket Premium 49k.`, 'error');
@@ -3484,7 +3484,7 @@ function renderPricingPage() {
         : `@${state.userProfile.username}${sub.expiresAt ? ` · Aktif s/d ${formatExpiryDateId(sub.expiresAt)}` : ''}`;
 
     if (plan === 'free') {
-      els.pricingActivePlanQuota.textContent = `Kuota pembuatan email bulan ini: ${sub.monthlyUsed}/${sub.monthlyLimit} terpakai (tersisa ${sub.monthlyRemaining}). Domain gratis: simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id.`;
+      els.pricingActivePlanQuota.textContent = `Kuota pembuatan email bulan ini: ${sub.monthlyUsed}/${sub.monthlyLimit} terpakai (tersisa ${sub.monthlyRemaining}). Domain gratis: amc.web.id, simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id.`;
     } else if (plan === 'premium') {
       els.pricingActivePlanQuota.textContent = `Unlimited pembuatan email di seluruh domain publik website AMC Mail (${state.domains.length} domain aktif).`;
     } else {

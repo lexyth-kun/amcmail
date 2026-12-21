@@ -1386,6 +1386,7 @@ export async function ensurePublicUsersTables(db) {
 }
 
 export const FREE_TIER_DOMAINS = [
+  'amc.web.id',
   'simanis.biz.id',
   'zizi.web.id',
   'bluebot.biz.id',
@@ -1408,7 +1409,7 @@ export const SUBSCRIPTION_PLANS = {
     freeDomains: FREE_TIER_DOMAINS,
     features: [
       'Maksimal 10 pembuatan email per bulan',
-      'Akses 4 domain gratis: simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id',
+      'Akses 5 domain gratis: amc.web.id, simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id',
       'Kotak masuk real-time & deteksi OTP otomatis',
       'Sinkronisasi 2FA lintas perangkat + Scan QR gratis',
     ],
