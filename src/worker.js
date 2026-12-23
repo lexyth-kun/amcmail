@@ -76,6 +76,7 @@ import {
   verifyPassword,
 } from './auth.js';
 import { buildSimulatedEmail } from './simulator.js';
+import { handleOtpRequest } from './otp.js';
 import { handleReceiptRequest } from './receipt.js';
 import { handleWelcomeRequest, purgeTransactionalRateLimits } from './transactional.js';
 import { generateTotpCode, parseTotpInput } from './totp.js';
@@ -216,6 +217,10 @@ async function handleApi(request, env, url) {
   // Struk lunas: server-ke-server dari amc-pay, tanpa CORS.
   if (pathname === '/api/transactional/receipt') {
     return handleReceiptRequest(request, env);
+  }
+  // Kode OTP email: server-ke-server dari amc-pay, tanpa CORS.
+  if (pathname === '/api/transactional/otp') {
+    return handleOtpRequest(request, env);
   }
 
   if (method === 'OPTIONS') {

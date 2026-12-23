@@ -26,7 +26,7 @@ const MAX_BODY_BYTES = 4096;
 const DEFAULT_HOURLY_CAP = 300;
 const TX_ID = /^AMCPAY-\d{8}-[A-Z2-9]{6}$/;
 
-function respond(data, status, extra = {}) {
+export function respond(data, status, extra = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
@@ -73,7 +73,7 @@ export function validateReceiptPayload(body) {
   return { ok: true, data: { ...body, variant, tx_id: txId, tx_type: txType, email: email.address, amount, paid_at: paidAt, channel } };
 }
 
-async function readSmallJson(request) {
+export async function readSmallJson(request) {
   try {
     const text = await request.text();
     if (!text || text.length > MAX_BODY_BYTES) return null;
@@ -84,7 +84,7 @@ async function readSmallJson(request) {
 }
 
 /** Kirim lewat Cloudflare Email Sending dulu; bila binding gagal/tidak ada, pakai provider outbound eksisting. */
-async function deliver({ env, db, sendEmail, getOutboundConfig, payload }) {
+export async function deliver({ env, db, sendEmail, getOutboundConfig, payload }) {
   let outboundConfig = { provider: 'auto' };
   try {
     outboundConfig = (await getOutboundConfig(db, env)) || outboundConfig;
@@ -109,6 +109,27 @@ async function deliver({ env, db, sendEmail, getOutboundConfig, payload }) {
   return last;
 }
 
+/** Tolak browser, metode selain POST, dan kunci yang salah. Mengembalikan null bila boleh lanjut. */
+export async function rejectOutsider(request, env) {
+  // Endpoint internal: browser (yang selalu mengirim Origin lintas domain) tidak pernah diizinkan.
+  if (request.headers.get('Origin')) {
+    return respond({ ok: false, error: 'Endpoint internal.', code: 'ORIGIN_NOT_ALLOWED' }, 403);
+  }
+  if (request.method.toUpperCase() !== 'POST') {
+    return respond({ ok: false, error: 'Metode tidak diizinkan.', code: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
+  }
+  const secret = String(env?.AMC_RECEIPT_KEY || '');
+  if (secret.length < 32) {
+    console.warn('[transactional] AMC_RECEIPT_KEY belum dipasang; email tidak dikirim.');
+    return respond({ ok: false, error: 'Layanan email belum dikonfigurasi.', code: 'RECEIPT_KEY_MISSING' }, 503);
+  }
+  const provided = request.headers.get('X-AMC-Internal-Key') || '';
+  if (!provided || !(await sameSecret(provided, secret))) {
+    return respond({ ok: false, error: 'Kunci internal salah.', code: 'UNAUTHORIZED' }, 401);
+  }
+  return null;
+}
+
 /**
  * @param {Request} request
  * @param {object} env
@@ -119,23 +140,8 @@ export async function handleReceiptRequest(request, env, deps = {}) {
   const sendEmail = deps.sendEmail || sendOutboundEmail;
   const getOutboundConfig = deps.getOutboundConfig || getOutboundSettings;
 
-  // Endpoint internal: browser (yang selalu mengirim Origin lintas domain) tidak pernah diizinkan.
-  if (request.headers.get('Origin')) {
-    return respond({ ok: false, error: 'Endpoint internal.', code: 'ORIGIN_NOT_ALLOWED' }, 403);
-  }
-  if (request.method.toUpperCase() !== 'POST') {
-    return respond({ ok: false, error: 'Metode tidak diizinkan.', code: 'METHOD_NOT_ALLOWED' }, 405, { Allow: 'POST' });
-  }
-
-  const secret = String(env?.AMC_RECEIPT_KEY || '');
-  if (secret.length < 32) {
-    console.warn('[receipt] AMC_RECEIPT_KEY belum dipasang; struk tidak dikirim.');
-    return respond({ ok: false, error: 'Layanan struk belum dikonfigurasi.', code: 'RECEIPT_KEY_MISSING' }, 503);
-  }
-  const provided = request.headers.get('X-AMC-Internal-Key') || '';
-  if (!provided || !(await sameSecret(provided, secret))) {
-    return respond({ ok: false, error: 'Kunci internal salah.', code: 'UNAUTHORIZED' }, 401);
-  }
+  const rejected = await rejectOutsider(request, env);
+  if (rejected) return rejected;
 
   const checked = validateReceiptPayload(await readSmallJson(request));
   if (!checked.ok) return respond({ ok: false, error: checked.error, code: 'INVALID_PAYLOAD' }, 400);
