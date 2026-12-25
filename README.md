@@ -17,7 +17,7 @@ Layanan kotak masuk email multi-domain, generator autentikasi 2 faktor (2FA TOTP
 
 ## Produksi
 
-https://mail.amc.web.id memakai Worker `mail-amc`. Jalankan `npm run deploy` untuk mempertahankan variabel produksi dan binding D1 `amcmail-db`.
+https://mail.almuthi.id memakai Worker `mail-amc`. Jalankan `npm run deploy` untuk mempertahankan variabel produksi dan binding D1 `amcmail-db`.
 
 ## Struktur folder siap deploy
 
