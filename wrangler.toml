@@ -1,8 +1,11 @@
 name = "mail-amc"
-routes = [{ pattern = "mail.amc.web.id", custom_domain = true }]
+routes = [{ pattern = "mail.amc.web.id", custom_domain = true }, { pattern = "mail.almuthi.id", custom_domain = true }]
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
+# Semua email ke domain ini masuk ke AMC Mail. Domain lain (amc.web.id, zizi.web.id, dst.) diatur lewat dasbor Cloudflare.
+# Menghapus baris di sini ikut mematikan penerimaan email domain itu saat deploy.
+addresses = ["*@bluebot.biz.id", "*@simanis.biz.id", "*@zaelzo.biz.id"]
 
 [assets]
 directory = "./public"

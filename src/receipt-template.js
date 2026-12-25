@@ -8,6 +8,8 @@
  * Struktur <table> + inline CSS agar konsisten di Gmail, Apple Mail, dan Outlook.
  */
 
+import { LINKS, hostOf } from '../public/js/site.js';
+import { waveBanner } from './wave-email.js';
 import { escapeHtml } from './welcome-template.js';
 
 export const RECEIPT_VARIANTS = ['amc', 'studio'];
@@ -25,12 +27,12 @@ const AMC = {
   text: '#0F172A',
   muted: '#475569',
   links: {
-    order: 'https://order.amc.web.id',
+    order: LINKS.order,
     telegram: 'https://t.me/AMC_Bluebot',
-    snk: 'https://snk.amc.web.id',
-    site: 'https://amc.web.id',
+    snk: LINKS.snk,
+    site: LINKS.site,
     // order.amc.web.id/icons/icon-192.png dilayani sebagai HTML (fallback SPA); PNG resmi ada di sini.
-    logo: 'https://pay.amc.web.id/assets/icon-192.png',
+    logo: `${LINKS.pay}/assets/icon-192.png`,
   },
 };
 
@@ -173,9 +175,7 @@ function buildAmc(r) {
     <tr>
       <td align="center" style="padding:32px 12px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="r-container r-card" style="width:600px;max-width:600px;background:${AMC.card};border:1px solid ${AMC.border};border-radius:20px;border-collapse:separate;overflow:hidden;">
-          <tr>
-            <td height="5" style="height:5px;line-height:5px;font-size:0;background:${AMC.sky};background-image:linear-gradient(90deg,${AMC.skyLight},${AMC.sky},${AMC.skyDark});">&nbsp;</td>
-          </tr>
+          ${waveBanner(598)}
           <tr>
             <td class="r-pad" style="padding:28px 36px 8px 36px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
@@ -226,12 +226,12 @@ function buildAmc(r) {
           <tr>
             <td class="r-pad" style="padding:0 36px 28px 36px;font-family:${FONT_STACK};">
               <p class="r-muted" style="margin:0 0 6px 0;font-size:14px;line-height:21px;color:${AMC.muted};">Butuh bantuan? Bot Telegram: <a href="${AMC.links.telegram}" class="r-link" style="${linkStyle}">t.me/AMC_Bluebot</a></p>
-              <p class="r-muted" style="margin:0 0 14px 0;font-size:14px;line-height:21px;color:${AMC.muted};">Ketentuan garansi: <a href="${AMC.links.snk}" class="r-link" style="${linkStyle}">snk.amc.web.id</a></p>
+              <p class="r-muted" style="margin:0 0 14px 0;font-size:14px;line-height:21px;color:${AMC.muted};">Ketentuan garansi: <a href="${AMC.links.snk}" class="r-link" style="${linkStyle}">${hostOf(AMC.links.snk)}</a></p>
               <p class="r-muted" style="margin:0;font-size:12px;line-height:19px;color:${AMC.muted};">Email ini dikirim otomatis oleh <strong>info@amc.web.id</strong> sebagai bukti pembayaran ${escapeHtml(r.txId)}. Email ini bukan promosi dan hanya dikirim satu kali per transaksi.</p>
             </td>
           </tr>
         </table>
-        <p class="r-muted" style="margin:16px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:18px;color:${AMC.muted};">&copy; ${new Date().getUTCFullYear()} Al Muthi Creative &middot; <a href="${AMC.links.site}" class="r-link" style="${linkStyle}font-weight:600;">amc.web.id</a></p>
+        <p class="r-muted" style="margin:16px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:18px;color:${AMC.muted};">&copy; ${new Date().getUTCFullYear()} Al Muthi Creative &middot; <a href="${AMC.links.site}" class="r-link" style="${linkStyle}font-weight:600;">${hostOf(AMC.links.site)}</a></p>
       </td>
     </tr>
   </table>`;

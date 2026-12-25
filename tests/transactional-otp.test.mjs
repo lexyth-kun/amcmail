@@ -28,7 +28,7 @@ test('email OTP memuat kode, masa berlaku, dan GIF yang benar-benar ada', () => 
   const { subject, html, text } = buildOtpEmail('048213');
   for (const s of [subject, html, text]) assert.ok(s.includes('048213'));
   assert.ok(html.includes('10 menit') && text.includes('10 menit'));
-  const src = html.match(/src="https:\/\/mail\.amc\.web\.id(\/assets\/[^"]+)"/);
+  const src = html.match(/src="https:\/\/mail\.almuthi\.id(\/assets\/[^"]+)"/);
   assert.ok(existsSync(new URL('../public' + src[1], import.meta.url)));
 });
 

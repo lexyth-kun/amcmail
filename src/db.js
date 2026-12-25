@@ -1412,12 +1412,13 @@ export async function ensurePublicUsersTables(db) {
   ensuredPublicUserDbs.add(db);
 }
 
+// amc.web.id sengaja tidak gratis: akun Gratis hanya bisa membuka inbox yang sudah ada di sana.
 export const FREE_TIER_DOMAINS = [
-  'amc.web.id',
-  'simanis.biz.id',
-  'zizi.web.id',
   'bluebot.biz.id',
-  'almuthi.web.id',
+  'zizi.web.id',
+  'simanis.biz.id',
+  'amcreative.web.id',
+  'zaelzo.biz.id',
 ];
 
 export const FREE_MONTHLY_EMAIL_LIMIT = 10;
@@ -1436,7 +1437,7 @@ export const SUBSCRIPTION_PLANS = {
     freeDomains: FREE_TIER_DOMAINS,
     features: [
       'Maksimal 10 pembuatan email per bulan',
-      'Akses 5 domain gratis: amc.web.id, simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id',
+      `Akses ${FREE_TIER_DOMAINS.length} domain gratis: ${FREE_TIER_DOMAINS.join(', ')}`,
       'Kotak masuk real-time & deteksi OTP otomatis',
       'Sinkronisasi 2FA lintas perangkat + Scan QR gratis',
     ],

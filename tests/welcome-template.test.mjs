@@ -38,7 +38,7 @@ test('HTML memuat nama, email, CTA, referral 10% dan milestone 10 teman aktif', 
   });
   assert.ok(html.includes('Halo, Rizky Pratama!'));
   assert.ok(html.includes('rizky@gmail.com'));
-  assert.ok(html.includes('href="https://order.amc.web.id"'));
+  assert.ok(html.includes('href="https://order.almuthi.id"'));
   assert.ok(html.includes('Mulai Belanja di AMC &rarr;'));
   assert.ok(html.includes('Program Referral 10% + Bonus Rp10.000'));
   assert.ok(html.includes('setiap 10 teman aktif'));
@@ -54,7 +54,7 @@ test('HTML memuat nama, email, CTA, referral 10% dan milestone 10 teman aktif', 
   assert.ok(html.includes('Bot Telegram:'));
   assert.ok(!html.includes('infoamc0'), 'tidak ada sisa channel lama');
   assert.ok(!html.includes('Channel Promo Telegram'));
-  assert.ok(html.includes('https://snk.amc.web.id'));
+  assert.ok(html.includes('https://snk.almuthi.id'));
   assert.ok(html.includes('info@amc.web.id'));
   assert.ok(html.includes('abaikan email ini'));
   assert.ok(!/<link\b[^>]*stylesheet/i.test(html), 'tanpa CSS eksternal');
@@ -63,9 +63,10 @@ test('HTML memuat nama, email, CTA, referral 10% dan milestone 10 teman aktif', 
 test('header memakai logo PNG resmi AMC (HTTPS, ukuran & alt eksplisit)', () => {
   const { html } = buildWelcomeEmail({ email: 'a@b.co' });
   const imgs = html.match(/<img\b[^>]*>/gi) || [];
-  assert.equal(imgs.length, 1, 'hanya satu gambar: logo header');
-  const [logo] = imgs;
-  assert.match(logo, /src="https:\/\/pay\.amc\.web\.id\/assets\/icon-192\.png"/);
+  assert.equal(imgs.length, 2, 'hanya animasi pembuka dan logo header');
+  const [wave, logo] = imgs;
+  assert.match(wave, /src="https:\/\/mail\.almuthi\.id\/assets\/amc-wave\.gif"/);
+  assert.match(logo, /src="https:\/\/pay\.almuthi\.id\/assets\/icon-192\.png"/);
   assert.match(logo, /alt="Al Muthi Creative \(AMC\)"/);
   assert.match(logo, /width="44"/);
   assert.match(logo, /height="44"/);
@@ -102,10 +103,10 @@ test('versi plain-text rapi: tanpa tag HTML/entity, memuat poin penting', () => 
     'Metode Daftar   : Email & Password',
     'Kode Referral   : AMC10RZ',
     '10 teman aktif',
-    'Mulai Belanja di AMC: https://order.amc.web.id',
+    'Mulai Belanja di AMC: https://order.almuthi.id',
     'https://wa.me/628197642010',
     '- Bot Telegram: https://t.me/AMC_Bluebot',
-    'https://snk.amc.web.id',
+    'https://snk.almuthi.id',
   ]) {
     assert.ok(text.includes(needle), `plain-text memuat "${needle}"`);
   }

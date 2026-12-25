@@ -4,15 +4,18 @@
  * Blok <style> di <head> hanya peningkatan opsional (mobile & dark mode); tanpanya email tetap rapi.
  */
 
+import { LINKS as SITE, hostOf } from '../public/js/site.js';
+import { waveBanner } from './wave-email.js';
+
 export const WELCOME_SUBJECT = 'Selamat Datang di Al Muthi Creative (AMC) — Akun Anda Siap Digunakan';
 
 const LINKS = {
-  order: 'https://order.amc.web.id',
-  snk: 'https://snk.amc.web.id',
+  order: SITE.order,
+  snk: SITE.snk,
   wa: 'https://wa.me/628197642010',
   telegram: 'https://t.me/AMC_Bluebot',
-  logo: 'https://pay.amc.web.id/assets/icon-192.png',
-  site: 'https://amc.web.id',
+  logo: `${SITE.pay}/assets/icon-192.png`,
+  site: SITE.site,
 };
 
 const COLORS = {
@@ -118,7 +121,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
     infoCard(
       '01',
       'Belanja Otomatis 24 Jam',
-      `Akses aplikasi AI, desain, &amp; layanan digital secara instan via QRIS &amp; Saldo di <a href="${LINKS.order}" class="amc-link" style="${linkStyle}">order.amc.web.id</a>.`
+      `Akses aplikasi AI, desain, &amp; layanan digital secara instan via QRIS &amp; Saldo di <a href="${LINKS.order}" class="amc-link" style="${linkStyle}">${hostOf(LINKS.order)}</a>.`
     ),
     infoCard(
       '02',
@@ -128,11 +131,11 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
     infoCard(
       '03',
       'Transparan &amp; Bergaransi',
-      `Cek panduan dan ketentuan garansi lengkap kapan saja di <a href="${LINKS.snk}" class="amc-link" style="${linkStyle}">snk.amc.web.id</a>.`
+      `Cek panduan dan ketentuan garansi lengkap kapan saja di <a href="${LINKS.snk}" class="amc-link" style="${linkStyle}">${hostOf(LINKS.snk)}</a>.`
     ),
   ].join('');
 
-  const preheader = 'Akun AMC Anda sudah aktif. Mulai belanja layanan digital otomatis 24 jam di order.amc.web.id.';
+  const preheader = `Akun AMC Anda sudah aktif. Mulai belanja layanan digital otomatis 24 jam di ${hostOf(LINKS.order)}.`;
 
   const html = `<!DOCTYPE html>
 <html lang="id" xmlns="http://www.w3.org/1999/xhtml">
@@ -175,9 +178,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
     <tr>
       <td align="center" style="padding:32px 12px;">
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="amc-container amc-card" style="width:600px;max-width:600px;background:${COLORS.card};border:1px solid ${COLORS.border};border-radius:20px;border-collapse:separate;overflow:hidden;">
-          <tr>
-            <td height="5" style="height:5px;line-height:5px;font-size:0;background:${COLORS.sky};background-image:linear-gradient(90deg,${COLORS.skyLight},${COLORS.sky},${COLORS.skyDark});">&nbsp;</td>
-          </tr>
+          ${waveBanner(598)}
           <tr>
             <td class="amc-pad" style="padding:28px 36px 8px 36px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -190,7 +191,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
                         </td>
                         <td valign="middle" style="font-family:${FONT_STACK};">
                           <p class="amc-text" style="margin:0;font-size:14px;line-height:18px;font-weight:800;letter-spacing:1.4px;color:${COLORS.text};">AL MUTHI CREATIVE</p>
-                          <p class="amc-muted" style="margin:2px 0 0 0;font-size:12px;line-height:16px;color:${COLORS.muted};">amc.web.id</p>
+                          <p class="amc-muted" style="margin:2px 0 0 0;font-size:12px;line-height:16px;color:${COLORS.muted};">${hostOf(LINKS.site)}</p>
                         </td>
                       </tr>
                     </table>
@@ -255,18 +256,18 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
                   <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Bot Telegram: <a href="${LINKS.telegram}" class="amc-link" style="${linkStyle}">t.me/AMC_Bluebot</a></td>
                 </tr>
                 <tr>
-                  <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Syarat Garansi: <a href="${LINKS.snk}" class="amc-link" style="${linkStyle}">snk.amc.web.id</a></td>
+                  <td class="amc-muted" style="padding:4px 0;font-family:${FONT_STACK};font-size:14px;line-height:21px;color:${COLORS.muted};">Syarat Garansi: <a href="${LINKS.snk}" class="amc-link" style="${linkStyle}">${hostOf(LINKS.snk)}</a></td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
             <td class="amc-pad" style="padding:16px 36px 28px 36px;font-family:${FONT_STACK};">
-              <p class="amc-muted" style="margin:0;font-size:12px;line-height:19px;color:${COLORS.muted};">Email ini dikirim otomatis oleh <strong>info@amc.web.id</strong> karena ada pendaftaran akun di <a href="${LINKS.order}" class="amc-link" style="${linkStyle}">order.amc.web.id</a> menggunakan alamat ${safe.email}. Jika Anda merasa tidak mendaftar, abaikan email ini.</p>
+              <p class="amc-muted" style="margin:0;font-size:12px;line-height:19px;color:${COLORS.muted};">Email ini dikirim otomatis oleh <strong>info@amc.web.id</strong> karena ada pendaftaran akun di <a href="${LINKS.order}" class="amc-link" style="${linkStyle}">${hostOf(LINKS.order)}</a> menggunakan alamat ${safe.email}. Jika Anda merasa tidak mendaftar, abaikan email ini.</p>
             </td>
           </tr>
         </table>
-        <p class="amc-muted" style="margin:16px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:18px;color:${COLORS.muted};">&copy; ${year} Al Muthi Creative &middot; <a href="${LINKS.site}" class="amc-link" style="${linkStyle}font-weight:600;">amc.web.id</a></p>
+        <p class="amc-muted" style="margin:16px 0 0 0;font-family:${FONT_STACK};font-size:12px;line-height:18px;color:${COLORS.muted};">&copy; ${year} Al Muthi Creative &middot; <a href="${LINKS.site}" class="amc-link" style="${linkStyle}font-weight:600;">${hostOf(LINKS.site)}</a></p>
       </td>
     </tr>
   </table>
@@ -302,7 +303,7 @@ export function buildWelcomeEmail({ displayName, username, email, method, referr
     `- Syarat Garansi: ${LINKS.snk}`,
     '',
     '--',
-    `Email ini dikirim otomatis oleh info@amc.web.id karena ada pendaftaran akun di order.amc.web.id menggunakan alamat ${cleanEmail}. Jika Anda merasa tidak mendaftar, abaikan email ini.`,
+    `Email ini dikirim otomatis oleh info@amc.web.id karena ada pendaftaran akun di ${hostOf(LINKS.order)} menggunakan alamat ${cleanEmail}. Jika Anda merasa tidak mendaftar, abaikan email ini.`,
     `(c) ${year} Al Muthi Creative - ${LINKS.site}`,
   ];
 

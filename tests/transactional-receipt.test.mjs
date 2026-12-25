@@ -74,19 +74,19 @@ test('render AMC: Sky-Blue, logo PNG, invoice, nominal, QRIS, WIB, riwayat & Tel
   const { subject, html, text } = buildReceiptEmail(amcPayload());
   assert.match(subject, /AMCPAY-20261221-ABCD23/);
   for (const s of [
-    '#0EA5E9',
-    'https://pay.amc.web.id/assets/icon-192.png',
+    '#38BDF8',
+    'https://pay.almuthi.id/assets/icon-192.png',
     'AMCPAY-20261221-ABCD23',
     'Gemini AI Pro · 3 Bulan',
     'Rp35.123',
     'QRIS (GoPay Merchant)',
     '21 Des 2026, 13.05 WIB',
-    'https://order.amc.web.id',
+    'https://order.almuthi.id',
     'https://t.me/AMC_Bluebot',
     'Pembayaran Lunas',
   ])
     assert.ok(html.includes(s), 'html berisi ' + s);
-  for (const s of ['AMCPAY-20261221-ABCD23', 'Rp35.123', 'QRIS (GoPay Merchant)', '13.05 WIB', 'https://order.amc.web.id', 'https://t.me/AMC_Bluebot'])
+  for (const s of ['AMCPAY-20261221-ABCD23', 'Rp35.123', 'QRIS (GoPay Merchant)', '13.05 WIB', 'https://order.almuthi.id', 'https://t.me/AMC_Bluebot'])
     assert.ok(text.includes(s), 'text berisi ' + s);
   assert.doesNotMatch(text, /<|&amp;/);
   assert.doesNotMatch(html, /#D4AF37|#0B0D12/i);

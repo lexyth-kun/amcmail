@@ -5,7 +5,7 @@
   const root = document.documentElement;
   const cookie = 'amc_seasonal_fx';
   const key = 'amc_seasonal_fx_v1';
-  const shared = /(^|\.)amc\.web\.id$/i.test(location.hostname);
+  const shared = location.hostname.match(/(?:^|\.)(amc\.web\.id|almuthi\.id)$/)?.[1];
   const query = new URLSearchParams(location.search);
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const valid = value => value === 'on' || value === 'off';
@@ -64,7 +64,7 @@
     if (!preview) {
       try {
         document.cookie = cookie + '=' + value + '; Path=/; Max-Age=31536000; SameSite=Lax' +
-          (shared ? '; Domain=.amc.web.id' : '') + (location.protocol === 'https:' ? '; Secure' : '');
+          (shared ? '; Domain=.' + shared : '') + (location.protocol === 'https:' ? '; Secure' : '');
       } catch {}
       try { localStorage.setItem(key, value); } catch {}
     }

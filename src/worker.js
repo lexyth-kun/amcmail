@@ -77,6 +77,7 @@ import {
 } from './auth.js';
 import { buildSimulatedEmail } from './simulator.js';
 import { handleOtpRequest } from './otp.js';
+import { handleResetRequest } from './reset.js';
 import { handleReceiptRequest } from './receipt.js';
 import { handleWelcomeRequest, purgeTransactionalRateLimits } from './transactional.js';
 import { generateTotpCode, parseTotpInput } from './totp.js';
@@ -222,6 +223,10 @@ async function handleApi(request, env, url) {
   if (pathname === '/api/transactional/otp') {
     return handleOtpRequest(request, env);
   }
+  // Email lupa password: server-ke-server dari amc-pay, tanpa CORS.
+  if (pathname === '/api/transactional/reset') {
+    return handleResetRequest(request, env);
+  }
 
   if (method === 'OPTIONS') {
     return new Response(null, {
@@ -260,8 +265,8 @@ async function handleApi(request, env, url) {
       domains,
       freeDomains: FREE_TIER_DOMAINS,
       defaultDomain:
-        domains.find((d) => d.tier === 'free')?.domain ||
         domains.find((d) => d.isDefault)?.domain ||
+        domains.find((d) => d.tier === 'free')?.domain ||
         domains[0]?.domain ||
         'simanis.biz.id',
       retentionHours: settings.retentionHours,

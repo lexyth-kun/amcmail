@@ -5,64 +5,31 @@
  * Kode tidak pernah ditulis ke D1 atau log di sini.
  */
 
+import { LINKS, hostOf } from '../public/js/site.js';
 import { getOutboundSettings, normalizeEmailAddress } from './db.js';
 import { sendOutboundEmail } from './email-sender.js';
 import { RECEIPT_REPLY_TO, DEFAULT_RECEIPT_FROM, deliver, readSmallJson, rejectOutsider, respond } from './receipt.js';
 import { claimSendSlot, ensureTransactionalTables, markSendResult, parseFromHeader } from './transactional.js';
+import { FONT, waveEmail } from './wave-email.js';
 
 export const OTP_KIND = 'otp';
 // Jatah provider dipakai bersama struk dan welcome email, jadi OTP tidak boleh menghabiskannya.
 const DEFAULT_DAILY_CAP = 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Dibuat oleh scripts/make-wave-gif.py.
-const WAVE_URL = 'https://mail.amc.web.id/assets/amc-wave.gif';
-const FONT = "'Plus Jakarta Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 export function buildOtpEmail(code) {
+  const intro = `Masukkan kode ini di ${hostOf(LINKS.order)} untuk memakai kode referral.`;
   const note = 'Berlaku 10 menit. Jangan berikan kode ini ke siapa pun, termasuk yang mengaku admin AMC.';
   const ignore = 'Kalau kamu tidak meminta kode ini, abaikan email ini.';
-  const html = `<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kode verifikasi AMC</title>
-</head>
-<body style="margin:0;padding:0;background:#F0F9FF;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F0F9FF;">
-    <tr>
-      <td align="center" style="padding:32px 12px;">
-        <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:480px;background:#FFFFFF;border:1px solid #E0F2FE;border-radius:20px;border-collapse:separate;">
-          <tr>
-            <td bgcolor="#38BDF8" style="background:#38BDF8;border-radius:19px 19px 0 0;font-size:0;line-height:0;">
-              <img src="${WAVE_URL}" alt="Tangan melambai dari AMC" width="478" style="display:block;width:100%;height:auto;border-radius:19px 19px 0 0;border:0;">
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:24px 28px 0 28px;font-family:${FONT};">
-              <p style="margin:0 0 6px 0;font-size:13px;line-height:18px;font-weight:800;color:#0369A1;">Al Muthi Creative</p>
-              <h1 style="margin:0 0 8px 0;font-size:22px;line-height:30px;font-weight:800;color:#0F172A;">Halo! Ini kode verifikasi kamu</h1>
-              <p style="margin:0 0 20px 0;font-size:15px;line-height:23px;color:#475569;">Masukkan kode ini di order.amc.web.id untuk memakai kode referral.</p>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:0 28px;">
-              <div style="background:#F0F9FF;border:1px solid #E0F2FE;border-radius:14px;padding:18px 8px;text-align:center;font-family:${FONT};font-size:34px;line-height:42px;font-weight:800;letter-spacing:8px;color:#0369A1;">${code}</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:20px 28px 28px 28px;font-family:${FONT};font-size:14px;line-height:21px;color:#475569;">
-              <p style="margin:0 0 10px 0;">${note}</p>
-              <p style="margin:0;">${ignore}</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
-  const text = [`Kode verifikasi AMC: ${code}`, '', 'Masukkan kode ini di order.amc.web.id untuk memakai kode referral.', note, ignore].join('\n');
+  const html = waveEmail({
+    title: 'Kode verifikasi AMC',
+    heading: 'Halo! Ini kode verifikasi kamu',
+    intro,
+    box: `<div style="background:#F0F9FF;border:1px solid #E0F2FE;border-radius:14px;padding:18px 8px;text-align:center;font-family:${FONT};font-size:34px;line-height:42px;font-weight:800;letter-spacing:8px;color:#0369A1;">${code}</div>`,
+    note,
+    ignore,
+  });
+  const text = [`Kode verifikasi AMC: ${code}`, '', intro, note, ignore].join('\n');
   return { subject: `${code} adalah kode verifikasi AMC kamu`, html, text };
 }
 

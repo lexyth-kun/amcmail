@@ -7,6 +7,7 @@
  * Alamat tujuan SELALU email dari token terverifikasi, tidak pernah dari body request.
  */
 
+import { STORE_ORIGINS } from '../public/js/site.js';
 import { getOutboundSettings, normalizeEmailAddress } from './db.js';
 import { sendOutboundEmail } from './email-sender.js';
 import { FirebaseAuthError, extractBearerToken, verifyFirebaseIdToken } from './firebase-auth.js';
@@ -16,7 +17,6 @@ export const WELCOME_KIND = 'welcome';
 export const DEFAULT_WELCOME_FROM = 'Al Muthi Creative <info@amc.web.id>';
 export const WELCOME_REPLY_TO = 'info@amc.web.id';
 
-const PROD_ORIGINS = new Set(['https://order.amc.web.id', 'https://amc.web.id']);
 const LOCAL_ORIGIN_REGEX = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
 
 export const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
@@ -43,7 +43,7 @@ function isLocalDev(env, requestUrl) {
 
 export function isAllowedOrigin(origin, env, requestUrl) {
   if (!origin) return false;
-  if (PROD_ORIGINS.has(origin)) return true;
+  if (STORE_ORIGINS.includes(origin)) return true;
   return LOCAL_ORIGIN_REGEX.test(origin) && isLocalDev(env, requestUrl);
 }
 

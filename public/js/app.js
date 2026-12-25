@@ -1,3 +1,5 @@
+import { selfOrigin } from './site.js';
+
 const POLL_INTERVAL_SEC = 10;
 const STORAGE_KEYS = {
   theme: 'amc_mail_theme',
@@ -11,7 +13,7 @@ const STORAGE_KEYS = {
 const LOCAL_PART_REGEX = /^[a-z0-9][a-z0-9._+-]{0,62}$/;
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const SAMPLE_2FA_KEY = 'JBSWY3DPEHPK3PXP';
-const DEFAULT_FREE_DOMAINS = ['amc.web.id', 'simanis.biz.id', 'zizi.web.id', 'bluebot.biz.id', 'almuthi.web.id'];
+const DEFAULT_FREE_DOMAINS = ['bluebot.biz.id', 'zizi.web.id', 'simanis.biz.id', 'amcreative.web.id', 'zaelzo.biz.id'];
 
 const ADMIN_VIEW_META = {
   mailboxes: {
@@ -3008,7 +3010,7 @@ function renderTwoFaSharesList() {
   els.twofaSharesWrap.classList.remove('hidden');
   els.twofaSharesList.innerHTML = state.twoFaShares
     .map((s) => {
-      const shareUrl = s.url || `${window.location.origin}/2fa?share=${encodeURIComponent(s.id)}`;
+      const shareUrl = s.url || `${selfOrigin(window.location.origin)}/2fa?share=${encodeURIComponent(s.id)}`;
       return `
         <div class="twofa-share-row">
           <div style="min-width:0;flex:1;">
@@ -3062,7 +3064,7 @@ async function handleCreateTwoFaShare() {
       }),
     });
     const share = res.share;
-    const shareUrl = `${window.location.origin}/2fa?share=${encodeURIComponent(share.id)}`;
+    const shareUrl = `${selfOrigin(window.location.origin)}/2fa?share=${encodeURIComponent(share.id)}`;
     els.input2faShareUrl.value = shareUrl;
     els.twofaShareOutput.classList.remove('hidden');
 
@@ -3495,7 +3497,7 @@ function renderPricingPage() {
         : `@${state.userProfile.username}${sub.expiresAt ? ` · Aktif s/d ${formatExpiryDateId(sub.expiresAt)}` : ''}`;
 
     if (plan === 'free') {
-      els.pricingActivePlanQuota.textContent = `Kuota pembuatan email bulan ini: ${sub.monthlyUsed}/${sub.monthlyLimit} terpakai (tersisa ${sub.monthlyRemaining}). Domain gratis: amc.web.id, simanis.biz.id, zizi.web.id, bluebot.biz.id, almuthi.web.id.`;
+      els.pricingActivePlanQuota.textContent = `Kuota pembuatan email bulan ini: ${sub.monthlyUsed}/${sub.monthlyLimit} terpakai (tersisa ${sub.monthlyRemaining}). Domain gratis: ${state.freeDomains.join(', ')}.`;
     } else if (plan === 'premium') {
       els.pricingActivePlanQuota.textContent = `Unlimited pembuatan email di seluruh domain publik website AMC Mail (${state.domains.length} domain aktif).`;
     } else {
@@ -6316,8 +6318,8 @@ function bindEvents() {
       const addr = copyLinkBtn.dataset.mailboxCopyLink;
       const key = copyLinkBtn.dataset.mailboxKey || '';
       const link = key
-        ? `${window.location.origin}/?email=${encodeURIComponent(addr)}&key=${encodeURIComponent(key)}`
-        : `${window.location.origin}/?email=${encodeURIComponent(addr)}`;
+        ? `${selfOrigin(window.location.origin)}/?email=${encodeURIComponent(addr)}&key=${encodeURIComponent(key)}`
+        : `${selfOrigin(window.location.origin)}/?email=${encodeURIComponent(addr)}`;
       copyText(link, key ? `Link khusus ${addr} disalin` : `Link inbox ${addr} disalin`, copyLinkBtn);
       return;
     }
@@ -6340,7 +6342,7 @@ function bindEvents() {
         renderAdminMailboxesTable();
         const updatedMb = state.adminMailboxes.find((m) => String(m.id) === String(id));
         if (!isLocked && updatedMb?.accessKey) {
-          const secretLink = `${window.location.origin}/?email=${encodeURIComponent(addr)}&key=${encodeURIComponent(updatedMb.accessKey)}`;
+          const secretLink = `${selfOrigin(window.location.origin)}/?email=${encodeURIComponent(addr)}&key=${encodeURIComponent(updatedMb.accessKey)}`;
           copyText(secretLink, `Link khusus ${addr} aktif & disalin!`, lockBtn);
         } else {
           showToast(`Kunci link khusus ${addr} dinonaktifkan.`);
